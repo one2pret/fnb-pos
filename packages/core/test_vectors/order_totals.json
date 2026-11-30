@@ -1,0 +1,207 @@
+{
+  "description": "Kasus hitung order. Angka expected dihitung manual; lihat README.md untuk aturan.",
+  "cases": [
+    {
+      "name": "dine-in standar: service 5% dan PB1 10% atas service",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 500, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [
+        { "name": "Nasi Goreng", "unitPrice": 25000, "qty": 2 },
+        { "name": "Es Teh Manis", "unitPrice": 8000, "qty": 1 }
+      ],
+      "expected": {
+        "subtotal": 58000, "orderDiscount": 0, "discountedSubtotal": 58000, "serviceCharge": 2900,
+        "taxBase": 60900, "tax": 6090, "totalBeforeRounding": 66990, "rounding": 0, "grandTotal": 66990,
+        "lines": [
+          { "gross": 50000, "lineDiscount": 0, "orderDiscountShare": 0 },
+          { "gross": 8000, "lineDiscount": 0, "orderDiscountShare": 0 }
+        ]
+      }
+    },
+    {
+      "name": "pembulatan Rp100 naik",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 500, "taxOnService": true, "roundingUnit": 100 },
+      "lines": [
+        { "name": "Nasi Goreng", "unitPrice": 25000, "qty": 2 },
+        { "name": "Es Teh Manis", "unitPrice": 8000, "qty": 1 }
+      ],
+      "expected": {
+        "subtotal": 58000, "orderDiscount": 0, "discountedSubtotal": 58000, "serviceCharge": 2900,
+        "taxBase": 60900, "tax": 6090, "totalBeforeRounding": 66990, "rounding": 10, "grandTotal": 67000,
+        "lines": [
+          { "gross": 50000, "lineDiscount": 0, "orderDiscountShare": 0 },
+          { "gross": 8000, "lineDiscount": 0, "orderDiscountShare": 0 }
+        ]
+      }
+    },
+    {
+      "name": "pembulatan tepat setengah dibulatkan naik",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 100 },
+      "lines": [ { "name": "Roti Bakar", "unitPrice": 10500, "qty": 1 } ],
+      "expected": {
+        "subtotal": 10500, "orderDiscount": 0, "discountedSubtotal": 10500, "serviceCharge": 0,
+        "taxBase": 10500, "tax": 1050, "totalBeforeRounding": 11550, "rounding": 50, "grandTotal": 11600,
+        "lines": [ { "gross": 10500, "lineDiscount": 0, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "pembulatan Rp100 turun setelah diskon order 15% dan service",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 500, "taxOnService": true, "roundingUnit": 100 },
+      "lines": [ { "name": "Steak Sirloin", "unitPrice": 80000, "qty": 1 } ],
+      "orderDiscount": { "type": "percent", "bps": 1500 },
+      "expected": {
+        "subtotal": 80000, "orderDiscount": 12000, "discountedSubtotal": 68000, "serviceCharge": 3400,
+        "taxBase": 71400, "tax": 7140, "totalBeforeRounding": 78540, "rounding": -40, "grandTotal": 78500,
+        "lines": [ { "gross": 80000, "lineDiscount": 0, "orderDiscountShare": 12000 } ]
+      }
+    },
+    {
+      "name": "diskon baris 10%",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [ { "name": "Kopi Susu", "unitPrice": 18000, "qty": 3, "lineDiscount": { "type": "percent", "bps": 1000 } } ],
+      "expected": {
+        "subtotal": 48600, "orderDiscount": 0, "discountedSubtotal": 48600, "serviceCharge": 0,
+        "taxBase": 48600, "tax": 4860, "totalBeforeRounding": 53460, "rounding": 0, "grandTotal": 53460,
+        "lines": [ { "gross": 54000, "lineDiscount": 5400, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "diskon order nominal dibagi sebanding nilai baris",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [
+        { "name": "Ayam Bakar", "unitPrice": 30000, "qty": 1 },
+        { "name": "Jus Alpukat", "unitPrice": 10000, "qty": 1 }
+      ],
+      "orderDiscount": { "type": "amount", "amount": 5000 },
+      "expected": {
+        "subtotal": 40000, "orderDiscount": 5000, "discountedSubtotal": 35000, "serviceCharge": 0,
+        "taxBase": 35000, "tax": 3500, "totalBeforeRounding": 38500, "rounding": 0, "grandTotal": 38500,
+        "lines": [
+          { "gross": 30000, "lineDiscount": 0, "orderDiscountShare": 3750 },
+          { "gross": 10000, "lineDiscount": 0, "orderDiscountShare": 1250 }
+        ]
+      }
+    },
+    {
+      "name": "sisa pembagian diskon ke baris paling awal bila pecahan sama",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [
+        { "name": "Teh Tarik", "unitPrice": 10000, "qty": 1 },
+        { "name": "Teh Lemon", "unitPrice": 10000, "qty": 1 },
+        { "name": "Teh Leci", "unitPrice": 10000, "qty": 1 }
+      ],
+      "orderDiscount": { "type": "amount", "amount": 10000 },
+      "expected": {
+        "subtotal": 30000, "orderDiscount": 10000, "discountedSubtotal": 20000, "serviceCharge": 0,
+        "taxBase": 20000, "tax": 2000, "totalBeforeRounding": 22000, "rounding": 0, "grandTotal": 22000,
+        "lines": [
+          { "gross": 10000, "lineDiscount": 0, "orderDiscountShare": 3334 },
+          { "gross": 10000, "lineDiscount": 0, "orderDiscountShare": 3333 },
+          { "gross": 10000, "lineDiscount": 0, "orderDiscountShare": 3333 }
+        ]
+      }
+    },
+    {
+      "name": "sisa pembagian diskon ke baris dengan pecahan terbesar",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [
+        { "name": "Kopi Tubruk", "unitPrice": 10000, "qty": 1 },
+        { "name": "Croissant", "unitPrice": 20000, "qty": 1 }
+      ],
+      "orderDiscount": { "type": "amount", "amount": 1000 },
+      "expected": {
+        "subtotal": 30000, "orderDiscount": 1000, "discountedSubtotal": 29000, "serviceCharge": 0,
+        "taxBase": 29000, "tax": 2900, "totalBeforeRounding": 31900, "rounding": 0, "grandTotal": 31900,
+        "lines": [
+          { "gross": 10000, "lineDiscount": 0, "orderDiscountShare": 333 },
+          { "gross": 20000, "lineDiscount": 0, "orderDiscountShare": 667 }
+        ]
+      }
+    },
+    {
+      "name": "modifier ditambahkan per unit",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [
+        { "name": "Ayam Geprek", "unitPrice": 20000, "qty": 2,
+          "modifiers": [ { "name": "Level 5", "price": 0 }, { "name": "Extra Keju", "price": 5000 } ] }
+      ],
+      "expected": {
+        "subtotal": 50000, "orderDiscount": 0, "discountedSubtotal": 50000, "serviceCharge": 0,
+        "taxBase": 50000, "tax": 5000, "totalBeforeRounding": 55000, "rounding": 0, "grandTotal": 55000,
+        "lines": [ { "gross": 50000, "lineDiscount": 0, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "PB1 tidak dikenakan atas service charge",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 500, "taxOnService": false, "roundingUnit": 0 },
+      "lines": [ { "name": "Paket Nasi Liwet", "unitPrice": 100000, "qty": 1 } ],
+      "expected": {
+        "subtotal": 100000, "orderDiscount": 0, "discountedSubtotal": 100000, "serviceCharge": 5000,
+        "taxBase": 100000, "tax": 10000, "totalBeforeRounding": 115000, "rounding": 0, "grandTotal": 115000,
+        "lines": [ { "gross": 100000, "lineDiscount": 0, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "pecahan di bawah setengah dibulatkan turun per komponen",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 500, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [ { "name": "Mie Ayam", "unitPrice": 12345, "qty": 1 } ],
+      "expected": {
+        "subtotal": 12345, "orderDiscount": 0, "discountedSubtotal": 12345, "serviceCharge": 617,
+        "taxBase": 12962, "tax": 1296, "totalBeforeRounding": 14258, "rounding": 0, "grandTotal": 14258,
+        "lines": [ { "gross": 12345, "lineDiscount": 0, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "pecahan setengah atau lebih dibulatkan naik per komponen",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 500, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [ { "name": "Mie Ayam Spesial", "unitPrice": 12350, "qty": 1 } ],
+      "expected": {
+        "subtotal": 12350, "orderDiscount": 0, "discountedSubtotal": 12350, "serviceCharge": 618,
+        "taxBase": 12968, "tax": 1297, "totalBeforeRounding": 14265, "rounding": 0, "grandTotal": 14265,
+        "lines": [ { "gross": 12350, "lineDiscount": 0, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "harga inklusif PB1 habis dibagi",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": true, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [ { "name": "Americano", "unitPrice": 22000, "qty": 1 } ],
+      "expected": {
+        "subtotal": 22000, "orderDiscount": 0, "discountedSubtotal": 22000, "serviceCharge": 0,
+        "taxBase": 20000, "tax": 2000, "totalBeforeRounding": 22000, "rounding": 0, "grandTotal": 22000,
+        "lines": [ { "gross": 22000, "lineDiscount": 0, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "harga inklusif PB1 dengan pecahan",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": true, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [ { "name": "Cappuccino", "unitPrice": 25000, "qty": 1 } ],
+      "expected": {
+        "subtotal": 25000, "orderDiscount": 0, "discountedSubtotal": 25000, "serviceCharge": 0,
+        "taxBase": 22727, "tax": 2273, "totalBeforeRounding": 25000, "rounding": 0, "grandTotal": 25000,
+        "lines": [ { "gross": 25000, "lineDiscount": 0, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "diskon nominal melebihi harga dibatasi dan diskon order atas subtotal nol",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [ { "name": "Kue Ulang Tahun Gratis", "unitPrice": 5000, "qty": 1, "lineDiscount": { "type": "amount", "amount": 7000 } } ],
+      "orderDiscount": { "type": "amount", "amount": 1000 },
+      "expected": {
+        "subtotal": 0, "orderDiscount": 0, "discountedSubtotal": 0, "serviceCharge": 0,
+        "taxBase": 0, "tax": 0, "totalBeforeRounding": 0, "rounding": 0, "grandTotal": 0,
+        "lines": [ { "gross": 5000, "lineDiscount": 5000, "orderDiscountShare": 0 } ]
+      }
+    },
+    {
+      "name": "harga inklusif dengan service charge ditolak",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": true, "serviceChargeBps": 500, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [ { "name": "Latte", "unitPrice": 25000, "qty": 1 } ],
+      "expectedError": "service_charge_not_supported_with_inclusive_tax"
+    },
+    {
+      "name": "jumlah nol ditolak",
+      "settings": { "taxBps": 1000, "pricesIncludeTax": false, "serviceChargeBps": 0, "taxOnService": true, "roundingUnit": 0 },
+      "lines": [ { "name": "Es Jeruk", "unitPrice": 8000, "qty": 0 } ],
+      "expectedError": "qty_must_be_positive"
+    }
+  ]
+}

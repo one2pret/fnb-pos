@@ -1,0 +1,13 @@
+.dart_tool/
+build/
+.packages
+pubspec.lock
+!apps/**/pubspec.lock
+.env
+.env.*
+*.keystore
+*.jks
+key.properties
+supabase/.temp/
+.DS_Store
+.idea/

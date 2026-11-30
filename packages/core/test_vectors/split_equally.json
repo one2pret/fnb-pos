@@ -1,0 +1,10 @@
+{
+  "description": "Split bill rata. Sisa rupiah ke bagian paling awal.",
+  "cases": [
+    { "name": "tiga orang, sisa satu rupiah", "total": 100000, "parts": 3, "expected": [33334, 33333, 33333] },
+    { "name": "dua orang habis dibagi", "total": 67000, "parts": 2, "expected": [33500, 33500] },
+    { "name": "sisa lebih dari satu", "total": 10, "parts": 4, "expected": [3, 3, 2, 2] },
+    { "name": "satu orang", "total": 5, "parts": 1, "expected": [5] },
+    { "name": "bagian nol ditolak", "total": 5000, "parts": 0, "expectedError": "parts_must_be_positive" }
+  ]
+}
