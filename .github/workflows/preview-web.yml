@@ -1,0 +1,102 @@
+name: Preview web
+
+# Membangun apps/pos sebagai web supaya UAT bisa dilakukan dari browser (HP/laptop), tanpa Android.
+# Setiap PR mendapat link sendiri, dan main mendapat link tetap. Link ditulis sebagai komentar di PR.
+#
+# Butuh dua secret repo (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   token dengan izin "Cloudflare Pages: Edit"
+#   CLOUDFLARE_ACCOUNT_ID  ID akun Cloudflare
+# Tanpa secret, workflow tetap membangun web (memastikan build tidak rusak) tapi tidak mengunggah.
+#
+# Catatan: preview memakai data contoh (sample_data.dart), tidak ada kunci rahasia di dalamnya.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "apps/pos/**"
+      - "packages/core/**"
+      - ".github/workflows/preview-web.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: preview-web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  PROJECT: fnb-pos-preview
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Buat folder web bila belum di-commit
+        working-directory: apps/pos
+        run: |
+          if [ ! -d web ]; then
+            flutter create . --org id.fnbpos --project-name fnb_pos --platforms web
+          fi
+      - run: flutter pub get
+        working-directory: apps/pos
+      - run: flutter build web --release
+        working-directory: apps/pos
+
+      - name: Cek secret Cloudflare
+        id: cf
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Secret CLOUDFLARE_API_TOKEN belum diisi; web dibangun tapi tidak diunggah."
+          fi
+
+      - name: Unggah ke Cloudflare Pages
+        id: deploy
+        if: steps.cf.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          npx --yes wrangler@4 pages project create "$PROJECT" --production-branch=main >/dev/null 2>&1 || true
+          npx --yes wrangler@4 pages deploy apps/pos/build/web \
+            --project-name="$PROJECT" --branch="$BRANCH" --commit-dirty=true | tee deploy.log
+          URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.pages\.dev' deploy.log | tail -1)
+          # Alias cabang: stabil selama PR hidup (mis. feat-dialog-modifier.fnb-pos-preview.pages.dev)
+          ALIAS=$(echo "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-|-$//g' | cut -c1-28)
+          if [ "$BRANCH" = "main" ]; then STABLE="https://$PROJECT.pages.dev"; else STABLE="https://$ALIAS.$PROJECT.pages.dev"; fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "stable=$STABLE" >> "$GITHUB_OUTPUT"
+          echo "### Preview web: $STABLE" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tulis link di PR
+        if: steps.deploy.outputs.stable != '' && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          STABLE: ${{ steps.deploy.outputs.stable }}
+          URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          BODY="🌐 **Preview web untuk UAT**: $STABLE
+
+          Buka di browser (laptop, iPad, atau HP dalam posisi landscape). Login PIN contoh: Rina 1234.
+          Build commit ${GITHUB_SHA::7}: $URL
+
+          <!-- preview-web -->"
+          ID=$(gh api "repos/$REPO/issues/$PR/comments" --jq '[.[] | select(.body | contains("<!-- preview-web -->"))][0].id // empty')
+          if [ -n "$ID" ]; then
+            gh api "repos/$REPO/issues/comments/$ID" -X PATCH -f body="$BODY" >/dev/null
+          else
+            gh api "repos/$REPO/issues/$PR/comments" -f body="$BODY" >/dev/null
+          fi
