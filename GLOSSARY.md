@@ -96,6 +96,13 @@ _Avoid_: delete, hapus
 
 ## Operasional
 
+**Meja**:
+Tempat duduk bernomor di satu **Cabang**, dikelompokkan per area (Indoor, Teras); **Order** dine-in bisa terikat ke satu meja. Di kode: `dining_table`.
+_Avoid_: table (di kode, bentrok dengan istilah tabel database)
+
+**Void Order**:
+Pembatalan **Order** yang sudah lunas, dicatat sebagai baris baru di `order_voids` dengan persetujuan manager; Order asal tetap tercatat lunas. Order yang belum dibayar cukup dibatalkan (status `cancelled`).
+
 **Shift**:
 Periode kerja satu kasir di satu **Perangkat**, dari buka dengan modal awal sampai tutup dengan hitung kas; setiap **Order** terikat ke satu shift.
 

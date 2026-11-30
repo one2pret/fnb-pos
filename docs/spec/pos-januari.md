@@ -35,7 +35,11 @@ Ditunda: waiter app, self-order QR, integrasi ojol, EDC kartu, modul Marketing, 
 
 Sudah ada (migrasi `20261130000001_init.sql`): `tenants`, `subscriptions` (status + kuota sebagai kolom), `tenant_settings`, `brands`, `outlets` (pengaturan hitung), `profiles`, `memberships`, `devices`, `categories`, `products`, `product_variants`, `modifier_groups`, `modifiers`, `product_modifier_groups`, `outlet_prices`.
 
-Menyusul per tiket: `table_areas`, `tables`; `shifts`, `cash_movements`; `orders`, `order_lines`, `order_line_modifiers`; `payments`, `payment_events`; `kitchen_stations`, `kitchen_tickets`; `ingredients`, `units`, `unit_conversions`, `recipes`, `recipe_lines`, `stock_moves`; `audit_logs`, `approvals`.
+Sudah ada (migrasi `…0002_create_tenant.sql`): RPC `create_tenant`.
+
+Sudah ada (migrasi `…0003_transactions.sql`): `table_areas`, `dining_tables`, `shifts`, `cash_movements`, `orders`, `order_lines`, `order_line_modifiers`, `payments`, `order_voids`, RPC `verify_static_qris`, kolom `devices.code` untuk nomor struk.
+
+Menyusul per tiket: `kitchen_stations`, `kitchen_tickets`; `ingredients`, `units`, `unit_conversions`, `recipes`, `recipe_lines`, `stock_moves`. (`payment_events`, `audit_logs`, `approvals` dari rencana awal ternyata tidak perlu: persetujuan tercatat di kolom `void_approved_by`/`approved_by`/`verified_by`, dan baris transaksi sendiri sudah tidak bisa diubah.)
 
 Konvensi: UUID dibuat di perangkat; uang `bigint`; `tenant_id` di semua tabel bisnis, `outlet_id` di tabel operasional; referensi lintas tabel memakai FK komposit `(tenant_id, id)` agar tidak bisa lintas tenant; order yang sudah dibayar tidak di-UPDATE; void/refund = baris baru.
 
