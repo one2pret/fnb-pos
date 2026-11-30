@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: packages/core (Dart)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Konsistensi test vectors (referensi Node)
+        working-directory: .
+        run: node packages/core/tool/verify_vectors.mjs
+      - run: dart pub get
+      - run: dart analyze
+      - run: dart test --reporter expanded
+
+  database:
+    name: Migrasi + RLS (Postgres 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pasang psql
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Migrasi dan tes RLS
+        env:
+          ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: bash supabase/tests/run_local.sh
