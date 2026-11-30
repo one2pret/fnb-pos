@@ -7,12 +7,21 @@ enum OrderType { dineIn, takeaway }
 
 /// Satu Baris Order di keranjang.
 class CartLine {
-  const CartLine({required this.item, required this.qty});
+  const CartLine({required this.item, required this.qty, this.modifiers = const []});
 
   final MenuItem item;
   final int qty;
+  final List<ModifierOption> modifiers;
 
-  CartLine withQty(int qty) => CartLine(item: item, qty: qty);
+  /// Identitas baris: produk yang sama dengan modifier berbeda = baris berbeda.
+  /// Tanpa modifier, kuncinya sama dengan id produk.
+  String get key {
+    if (modifiers.isEmpty) return item.id;
+    final ids = modifiers.map((m) => m.id).toList()..sort();
+    return '${item.id}|${ids.join(',')}';
+  }
+
+  CartLine withQty(int qty) => CartLine(item: item, qty: qty, modifiers: modifiers);
 }
 
 class CartState {
@@ -45,29 +54,36 @@ class CartCubit extends Cubit<CartState> {
   final OutletPricing _pricing;
   final OrderCalculator _calculator;
 
-  void add(MenuItem item) {
+  /// Menambah satu unit. Melempar [ArgumentError] bila [modifiers] tidak memenuhi
+  /// aturan grup modifier Produk (mis. level pedas wajib belum dipilih).
+  void add(MenuItem item, {List<ModifierOption> modifiers = const []}) {
     if (item.soldOut) return;
+    if (!item.acceptsSelection({for (final m in modifiers) m.id})) {
+      throw ArgumentError('Pilihan modifier tidak memenuhi aturan grup untuk ${item.name}');
+    }
+    final line = CartLine(item: item, qty: 1, modifiers: List.unmodifiable(modifiers));
     final lines = [...state.lines];
-    final index = lines.indexWhere((l) => l.item.id == item.id);
+    final index = lines.indexWhere((l) => l.key == line.key);
     if (index >= 0) {
       lines[index] = lines[index].withQty(lines[index].qty + 1);
     } else {
-      lines.add(CartLine(item: item, qty: 1));
+      lines.add(line);
     }
     _emitWith(lines);
   }
 
-  void increment(String itemId) {
+  /// [lineKey] = [CartLine.key].
+  void increment(String lineKey) {
     _emitWith([
-      for (final l in state.lines) l.item.id == itemId ? l.withQty(l.qty + 1) : l,
+      for (final l in state.lines) l.key == lineKey ? l.withQty(l.qty + 1) : l,
     ]);
   }
 
   /// Mengurangi jumlah; baris dihapus bila jumlahnya menjadi 0.
-  void decrement(String itemId) {
+  void decrement(String lineKey) {
     _emitWith([
       for (final l in state.lines)
-        if (l.item.id != itemId)
+        if (l.key != lineKey)
           l
         else if (l.qty > 1)
           l.withQty(l.qty - 1),
@@ -84,7 +100,12 @@ class CartCubit extends Cubit<CartState> {
     final totals = _calculator.calculate(
       pricing: _pricing,
       lines: [
-        for (final l in lines) OrderLineInput(name: l.item.name, unitPrice: l.item.price, qty: l.qty),
+        for (final l in lines) OrderLineInput(
+            name: l.item.name,
+            unitPrice: l.item.price,
+            qty: l.qty,
+            modifiers: [for (final m in l.modifiers) ModifierInput(name: m.name, price: m.price)],
+          ),
       ],
     );
     emit(CartState(lines: List.unmodifiable(lines), orderType: state.orderType, totals: totals));
