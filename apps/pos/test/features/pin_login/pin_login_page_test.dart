@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fnb_pos/app/app.dart';
+import 'package:fnb_pos/app/sample_data.dart';
+import 'package:fnb_pos/features/order/menu_repository.dart';
 import 'package:fnb_pos/features/pin_login/pin_login_repository.dart';
 
 Future<void> pumpApp(WidgetTester tester) async {
@@ -10,6 +12,9 @@ Future<void> pumpApp(WidgetTester tester) async {
   addTearDown(tester.view.reset);
 
   await tester.pumpWidget(const PosApp(
+    outletName: sampleOutletName,
+    outletPricing: sampleOutletPricing,
+    menuRepository: InMemoryMenuRepository(sampleMenu),
     cashierDirectory: InMemoryCashierDirectory([
       Cashier(userId: 'u-rina', name: 'Rina', roleLabel: 'Kasir'),
       Cashier(userId: 'u-sari', name: 'Sari', roleLabel: 'Manager'),
@@ -28,7 +33,7 @@ Future<void> tapPin(WidgetTester tester, String pin) async {
 }
 
 void main() {
-  testWidgets('kasir memilih nama, mengetik PIN benar, lalu masuk', (tester) async {
+  testWidgets('kasir memilih nama, mengetik PIN benar, lalu masuk ke layar order', (tester) async {
     await pumpApp(tester);
     expect(find.text('Siapa yang bertugas?'), findsOneWidget);
     expect(find.text('Pilih kasir dulu'), findsOneWidget);
@@ -38,7 +43,8 @@ void main() {
     expect(find.text('PIN Rina'), findsOneWidget);
 
     await tapPin(tester, '1234');
-    expect(find.text('Halo, Rina'), findsOneWidget);
+    expect(find.text('Kasir: Rina'), findsOneWidget);
+    expect(find.text('Kopi Senja · Dago'), findsOneWidget);
   });
 
   testWidgets('PIN salah menampilkan pesan dan sisa percobaan', (tester) async {
@@ -48,7 +54,7 @@ void main() {
 
     await tapPin(tester, '9999');
     expect(find.text('PIN salah. Sisa percobaan: 4'), findsOneWidget);
-    expect(find.text('Halo, Rina'), findsNothing);
+    expect(find.text('Kasir: Rina'), findsNothing);
   });
 
   testWidgets('tombol hapus mengurangi titik PIN yang terisi', (tester) async {

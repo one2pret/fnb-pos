@@ -1,0 +1,297 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fnb_core/fnb_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'cart_cubit.dart';
+import 'menu_repository.dart';
+
+/// Layar 2 di mockup "Alur Kasir": kategori, grid menu, dan keranjang dengan total.
+class OrderPage extends StatefulWidget {
+  const OrderPage({
+    super.key,
+    required this.outletName,
+    required this.cashierName,
+    required this.menuRepository,
+  });
+
+  final String outletName;
+  final String cashierName;
+  final MenuRepository menuRepository;
+
+  @override
+  State<OrderPage> createState() => _OrderPageState();
+}
+
+class _OrderPageState extends State<OrderPage> {
+  late final Future<Menu> _menu = widget.menuRepository.menuForThisOutlet();
+  String? _categoryId;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: theme.colorScheme.surface,
+        title: Text(widget.outletName),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 24),
+            child: Center(child: Text('Kasir: ${widget.cashierName}', style: theme.textTheme.titleMedium)),
+          ),
+        ],
+      ),
+      body: FutureBuilder<Menu>(
+        future: _menu,
+        builder: (context, snapshot) {
+          final menu = snapshot.data;
+          if (menu == null) return const Center(child: CircularProgressIndicator());
+          final categoryId = _categoryId ?? (menu.categories.isEmpty ? null : menu.categories.first.id);
+          final items = menu.items.where((i) => i.categoryId == categoryId).toList();
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 168,
+                child: _CategoryRail(
+                  categories: menu.categories,
+                  selectedId: categoryId,
+                  onSelected: (id) => setState(() => _categoryId = id),
+                ),
+              ),
+              Expanded(child: _MenuGrid(items: items)),
+              const SizedBox(width: 400, child: _CartPanel()),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CategoryRail extends StatelessWidget {
+  const _CategoryRail({required this.categories, required this.selectedId, required this.onSelected});
+
+  final List<MenuCategory> categories;
+  final String? selectedId;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        for (final c in categories)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SizedBox(
+              height: 52,
+              child: OutlinedButton(
+                key: Key('category-${c.id}'),
+                style: OutlinedButton.styleFrom(
+                  alignment: Alignment.centerLeft,
+                  backgroundColor: c.id == selectedId ? scheme.primaryContainer : null,
+                  side: BorderSide(
+                    color: c.id == selectedId ? scheme.primary : scheme.outlineVariant,
+                    width: c.id == selectedId ? 2 : 1,
+                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () => onSelected(c.id),
+                child: Text(c.name),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MenuGrid extends StatelessWidget {
+  const _MenuGrid({required this.items});
+
+  final List<MenuItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GridView.count(
+      padding: const EdgeInsets.all(16),
+      crossAxisCount: 3,
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 12,
+      childAspectRatio: 2,
+      children: [
+        for (final item in items)
+          Card.outlined(
+            key: Key('menu-${item.id}'),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: item.soldOut ? null : () => context.read<CartCubit>().add(item),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(item.name, style: theme.textTheme.titleMedium),
+                    Text(
+                      item.soldOut ? 'Habis' : formatRupiah(item.price),
+                      style: TextStyle(color: item.soldOut ? theme.colorScheme.error : null),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _CartPanel extends StatelessWidget {
+  const _CartPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      child: BlocBuilder<CartCubit, CartState>(
+        builder: (context, state) {
+          final cubit = context.read<CartCubit>();
+          final t = state.totals;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: SegmentedButton<OrderType>(
+                  segments: const [
+                    ButtonSegment(value: OrderType.dineIn, label: Text('Dine-in')),
+                    ButtonSegment(value: OrderType.takeaway, label: Text('Takeaway')),
+                  ],
+                  selected: {state.orderType},
+                  onSelectionChanged: (s) => cubit.setOrderType(s.first),
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: state.isEmpty
+                    ? const Center(child: Text('Ketuk menu untuk menambahkan'))
+                    : ListView(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          for (var i = 0; i < state.lines.length; i++)
+                            _CartLineRow(line: state.lines[i], gross: t.lines[i].gross),
+                        ],
+                      ),
+              ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _TotalRow(label: 'Subtotal', amount: t.subtotal),
+                    if (t.serviceCharge > 0) _TotalRow(label: 'Service', amount: t.serviceCharge),
+                    _TotalRow(label: 'PB1', amount: t.tax),
+                    if (t.rounding != 0) _TotalRow(label: 'Pembulatan', amount: t.rounding),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 56,
+                      child: FilledButton(
+                        key: const Key('pay-button'),
+                        onPressed: state.isEmpty
+                            ? null
+                            : () => ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Layar pembayaran menyusul')),
+                                ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Bayar', style: TextStyle(fontSize: 18)),
+                            Text(formatRupiah(t.grandTotal, symbol: true), style: const TextStyle(fontSize: 18)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CartLineRow extends StatelessWidget {
+  const _CartLineRow({required this.line, required this.gross});
+
+  final CartLine line;
+
+  /// Nilai baris dari OrderCalculator (bukan dihitung di widget).
+  final int gross;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<CartCubit>();
+    final id = line.item.id;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(line.item.name, style: Theme.of(context).textTheme.titleSmall),
+                Text(formatRupiah(line.item.price)),
+              ],
+            ),
+          ),
+          IconButton.outlined(
+            key: Key('cart-dec-$id'),
+            tooltip: 'Kurangi ${line.item.name}',
+            onPressed: () => cubit.decrement(id),
+            icon: const Icon(Icons.remove),
+          ),
+          SizedBox(
+            width: 32,
+            child: Text('${line.qty}', key: Key('cart-qty-$id'), textAlign: TextAlign.center),
+          ),
+          IconButton.outlined(
+            key: Key('cart-inc-$id'),
+            tooltip: 'Tambah ${line.item.name}',
+            onPressed: () => cubit.increment(id),
+            icon: const Icon(Icons.add),
+          ),
+          SizedBox(
+            width: 80,
+            child: Text(formatRupiah(gross), key: Key('cart-gross-$id'), textAlign: TextAlign.right),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TotalRow extends StatelessWidget {
+  const _TotalRow({required this.label, required this.amount});
+
+  final String label;
+  final int amount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [Text(label), Text(formatRupiah(amount), key: Key('total-$label'))],
+      ),
+    );
+  }
+}
