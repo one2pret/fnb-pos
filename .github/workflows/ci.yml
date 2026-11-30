@@ -28,6 +28,23 @@ jobs:
       - run: dart analyze
       - run: dart test --reporter expanded
 
+  pos:
+    name: apps/pos (Flutter)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/pos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test --reporter expanded
+
   database:
     name: Migrasi + RLS (Postgres 16)
     runs-on: ubuntu-latest
