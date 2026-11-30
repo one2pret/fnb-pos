@@ -6,4 +6,5 @@ export 'src/calculation_exception.dart';
 export 'src/discount.dart';
 export 'src/order_calculator.dart';
 export 'src/outlet_pricing.dart';
+export 'src/rupiah.dart';
 export 'src/split.dart';

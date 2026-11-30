@@ -1,6 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fnb_core/fnb_core.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../features/order/cart_cubit.dart';
+import '../features/order/menu_repository.dart';
+import '../features/order/order_page.dart';
 import '../features/pin_login/pin_login_cubit.dart';
 import '../features/pin_login/pin_login_page.dart';
 import '../features/pin_login/pin_login_repository.dart';
@@ -8,10 +12,22 @@ import 'theme.dart';
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
 class PosApp extends StatelessWidget {
-  const PosApp({super.key, required this.cashierDirectory, required this.pinVerifier});
+  const PosApp({
+    super.key,
+    required this.outletName,
+    required this.outletPricing,
+    required this.cashierDirectory,
+    required this.pinVerifier,
+    required this.menuRepository,
+  });
 
+  final String outletName;
+
+  /// Pengaturan hitung Cabang (PB1, service, pembulatan) — kolom tabel `outlets`.
+  final OutletPricing outletPricing;
   final CashierDirectory cashierDirectory;
   final PinVerifier pinVerifier;
+  final MenuRepository menuRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -23,25 +39,18 @@ class PosApp extends StatelessWidget {
         create: (_) => PinLoginCubit(directory: cashierDirectory, verifier: pinVerifier)..load(),
         child: PinLoginPage(
           onLoggedIn: (context, cashier) => Navigator.of(context).pushReplacement(
-            MaterialPageRoute<void>(builder: (_) => _OrderPlaceholder(cashier: cashier)),
+            MaterialPageRoute<void>(
+              builder: (_) => BlocProvider(
+                create: (_) => CartCubit(pricing: outletPricing),
+                child: OrderPage(
+                  outletName: outletName,
+                  cashierName: cashier.name,
+                  menuRepository: menuRepository,
+                ),
+              ),
+            ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Pengganti sementara layar order (tiket berikutnya).
-class _OrderPlaceholder extends StatelessWidget {
-  const _OrderPlaceholder({required this.cashier});
-
-  final Cashier cashier;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: Text('Halo, ${cashier.name}', style: Theme.of(context).textTheme.headlineMedium),
       ),
     );
   }
