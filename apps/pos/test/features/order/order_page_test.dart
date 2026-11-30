@@ -78,7 +78,7 @@ void modifierTests() {
     await tester.tap(find.byKey(const Key('menu-ayam-geprek')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Level pedas'), findsOneWidget);
+    expect(find.text('Level pedas (wajib)'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byKey(const Key('modifier-confirm'))).onPressed, isNull);
     expect(find.byKey(const Key('cart-qty-ayam-geprek')), findsNothing);
 
@@ -92,7 +92,7 @@ void modifierTests() {
     await tester.pumpAndSettle();
 
     // 20.000 + Telur 4.000 = 24.000 → service 1.200, PB1 2.520, dibulatkan Rp27.700.
-    expect(find.text('Level pedas'), findsNothing);
+    expect(find.text('Level pedas (wajib)'), findsNothing);
     expect(find.textContaining('Pedas'), findsWidgets);
     expect(tester.widget<Text>(find.byKey(const Key('total-Subtotal'))).data, '24.000');
     expect(find.text('Rp27.700'), findsOneWidget);
