@@ -1,0 +1,219 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import 'pin_login_cubit.dart';
+import 'pin_login_repository.dart';
+
+/// Layar 1 di mockup "Alur Kasir": pilih kasir, lalu ketik PIN 4 digit.
+class PinLoginPage extends StatelessWidget {
+  const PinLoginPage({super.key, required this.onLoggedIn});
+
+  /// Dipanggil setelah PIN benar; app memutuskan layar berikutnya.
+  final void Function(BuildContext context, Cashier cashier) onLoggedIn;
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocListener<PinLoginCubit, PinLoginState>(
+      listenWhen: (previous, current) => current.status == PinLoginStatus.success,
+      listener: (context, state) => onLoggedIn(context, state.selected!),
+      child: Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 64, vertical: 40),
+            child: BlocBuilder<PinLoginCubit, PinLoginState>(
+              builder: (context, state) {
+                if (state.status == PinLoginStatus.loading) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: _CashierList(state: state)),
+                    const SizedBox(width: 48),
+                    SizedBox(width: 400, child: _PinPad(state: state)),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CashierList extends StatelessWidget {
+  const _CashierList({required this.state});
+
+  final PinLoginState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Siapa yang bertugas?', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text('Pilih nama Anda, lalu masukkan PIN 4 digit.', style: theme.textTheme.bodyLarge),
+        const SizedBox(height: 24),
+        Wrap(
+          spacing: 16,
+          runSpacing: 16,
+          children: [
+            for (final cashier in state.cashiers)
+              _CashierTile(
+                cashier: cashier,
+                selected: state.selected?.userId == cashier.userId,
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _CashierTile extends StatelessWidget {
+  const _CashierTile({required this.cashier, required this.selected});
+
+  final Cashier cashier;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 300,
+      height: 88,
+      child: OutlinedButton(
+        key: Key('cashier-${cashier.userId}'),
+        style: OutlinedButton.styleFrom(
+          backgroundColor: selected ? scheme.primaryContainer : null,
+          side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 2 : 1),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+        ),
+        onPressed: () => context.read<PinLoginCubit>().selectCashier(cashier),
+        child: Row(
+          children: [
+            CircleAvatar(child: Text(cashier.name.characters.first)),
+            const SizedBox(width: 16),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(cashier.name, style: Theme.of(context).textTheme.titleMedium),
+                Text(cashier.roleLabel),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PinPad extends StatelessWidget {
+  const _PinPad({required this.state});
+
+  final PinLoginState state;
+
+  String? _message(PinLoginCubit cubit) {
+    return switch (state.status) {
+      PinLoginStatus.wrongPin => 'PIN salah. Sisa percobaan: ${cubit.remainingAttempts}',
+      PinLoginStatus.locked => 'Terlalu banyak percobaan. Coba lagi dalam 5 menit.',
+      _ => null,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<PinLoginCubit>();
+    final theme = Theme.of(context);
+    final selected = state.selected;
+    final message = _message(cubit);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              selected == null ? 'Pilih kasir dulu' : 'PIN ${selected.name}',
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: 20),
+            Semantics(
+              label: '${state.digits.length} dari ${cubit.pinLength} digit terisi',
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < cubit.pinLength; i++)
+                    Container(
+                      key: Key(i < state.digits.length ? 'pin-dot-$i-on' : 'pin-dot-$i-off'),
+                      margin: const EdgeInsets.symmetric(horizontal: 8),
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i < state.digits.length ? theme.colorScheme.primary : null,
+                        border: Border.all(color: theme.colorScheme.outline, width: 2),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 40,
+              child: Center(
+                child: Text(
+                  message ?? '',
+                  key: const Key('pin-message'),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              ),
+            ),
+            GridView.count(
+              crossAxisCount: 3,
+              shrinkWrap: true,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 1.7,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (final digit in const ['1', '2', '3', '4', '5', '6', '7', '8', '9'])
+                  _KeyButton(label: digit, onPressed: () => cubit.addDigit(digit)),
+                _KeyButton(label: 'Hapus', keyName: 'hapus', onPressed: cubit.removeDigit),
+                _KeyButton(label: '0', onPressed: () => cubit.addDigit('0')),
+                const SizedBox.shrink(),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KeyButton extends StatelessWidget {
+  const _KeyButton({required this.label, required this.onPressed, this.keyName});
+
+  final String label;
+  final String? keyName;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.tonal(
+      key: Key('pin-key-${keyName ?? label}'),
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+      ),
+      onPressed: onPressed,
+      child: Text(label),
+    );
+  }
+}
