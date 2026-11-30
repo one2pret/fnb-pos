@@ -35,7 +35,8 @@ docs/                 Spesifikasi, ADR, dokumen agent
 
 ## Stack & konvensi
 
-- Flutter (target Android 16 / API 36), state management **BLoC** (`flutter_bloc`).
+- Flutter 3.47+ (target Android 16 / API 36), state management **BLoC** (`flutter_bloc`).
+- Widget Material diimpor dari paket **`material_ui`** (`import 'package:material_ui/material_ui.dart';`), bukan `package:flutter/material.dart` yang sudah deprecated sejak Flutter 3.47.
 - Database lokal: SQLite via PowerSync SDK (`powersync_sqlcipher` untuk enkripsi).
 - Backend: Supabase (Postgres + RLS + Auth + Edge Functions TypeScript), region Singapura.
 - Lint: `package:lints/recommended.yaml` (core), `flutter_lints` (apps).

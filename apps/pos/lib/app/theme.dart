@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Warna aksen dari mockup "Alur Kasir" (hijau tua). Belum ada design system merek.
 const posAccent = Color(0xFF0F766E);
