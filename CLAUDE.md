@@ -49,7 +49,11 @@ docs/                 Spesifikasi, ADR, dokumen agent
 | Migrasi + RLS | `bash supabase/tests/run_local.sh` (butuh Postgres 15+ lokal) |
 | apps/pos | `cd apps/pos && flutter analyze && flutter test` |
 
-Jangan menandai tiket selesai kalau salah satu perintah di atas yang relevan masih merah.
+Semua perintah di atas juga dijalankan GitHub Actions (`.github/workflows/ci.yml`) di setiap PR. Jangan menandai tiket selesai atau merge PR kalau CI merah.
+
+## Alur PR
+
+Satu Issue → satu branch (`feat/<nomor>-<slug>`, `fix/...`, `ci/...`) → satu PR yang menulis `Closes #<nomor>`. PR yang perlu dicoba manusia diberi label `uat` dan deskripsinya memuat langkah uji. Merge hanya oleh manusia.
 
 ## Catatan adaptasi skill (TypeScript → Dart)
 
