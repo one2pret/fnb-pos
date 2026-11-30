@@ -1,0 +1,47 @@
+name: Peta Progres
+
+# Menggambar ulang diagram PR → PR di Issue "📍 Peta Progres" (berlabel peta-progres).
+on:
+  pull_request:
+    types: [opened, reopened, closed, edited, labeled, unlabeled]
+  issues:
+    types: [opened, closed, reopened]
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: peta-progres
+  cancel-in-progress: true
+
+jobs:
+  update:
+    # Hindari loop: perubahan pada Issue peta itu sendiri tidak memicu ulang.
+    if: github.event_name != 'issues' || !contains(github.event.issue.labels.*.name, 'peta-progres')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Ambil PR dan Issue
+        run: |
+          gh api "repos/$REPO/pulls?state=all&per_page=100" \
+            --jq '[.[] | {number,title,state,merged:(.merged_at!=null),head:.head.ref,base:.base.ref,labels:[.labels[].name],body}]' > prs.json
+          gh api "repos/$REPO/issues?state=all&per_page=100" \
+            --jq '[.[] | select(.pull_request==null) | {number,title,state,labels:[.labels[].name]}]' > issues.json
+      - name: Gambar peta
+        run: node .github/scripts/peta_progres.mjs prs.json issues.json > body.md
+      - name: Perbarui Issue Peta Progres
+        run: |
+          gh api "repos/$REPO/labels" -f name=peta-progres -f color=6172f3 -f description="Issue peta progres otomatis" >/dev/null 2>&1 || true
+          NUM=$(gh api "repos/$REPO/issues?labels=peta-progres&state=open" --jq '.[0].number // empty')
+          if [ -z "$NUM" ]; then
+            gh api "repos/$REPO/issues" -f title="📍 Peta Progres" -F body=@body.md -f 'labels[]=peta-progres' --jq .html_url
+          else
+            gh api "repos/$REPO/issues/$NUM" -X PATCH -F body=@body.md --jq .html_url
+          fi
