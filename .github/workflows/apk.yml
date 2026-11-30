@@ -1,7 +1,9 @@
 name: APK debug
 
 # Membangun APK debug apps/pos supaya bisa dicoba di tablet tanpa laptop.
-# Unduh dari tab Actions → run ini → bagian Artifacts → "fnb-pos-debug-apk".
+# Setiap merge ke main menerbitkan ulang pre-release "apk-debug-terbaru" berisi fnb-pos-debug.apk:
+#   https://github.com/<repo>/releases/tag/apk-debug-terbaru  (buka dari browser tablet, login GitHub)
+# Di PR, APK hanya dibangun untuk memastikan build tidak rusak (tidak diterbitkan).
 on:
   push:
     branches: [main]
@@ -15,6 +17,9 @@ on:
 concurrency:
   group: apk-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -43,8 +48,15 @@ jobs:
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | grep -E "sdkVersion|targetSdkVersion|package:" || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: fnb-pos-debug-apk
-          path: apps/pos/build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 14
+      - name: Terbitkan sebagai pre-release apk-debug-terbaru
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-debug.apk fnb-pos-debug.apk
+          gh release delete apk-debug-terbaru --cleanup-tag --yes || true
+          gh release create apk-debug-terbaru fnb-pos-debug.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "APK debug terbaru (${GITHUB_SHA::7})" \
+            --notes "Build debug otomatis dari commit ${GITHUB_SHA::7} di main. Untuk uji internal, bukan rilis. Pasang di tablet: unduh fnb-pos-debug.apk, izinkan instalasi dari sumber ini."
