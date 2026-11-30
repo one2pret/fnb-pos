@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'cart_cubit.dart';
 import 'menu_repository.dart';
+import 'modifier_dialog.dart';
 
 /// Layar 2 di mockup "Alur Kasir": kategori, grid menu, dan keranjang dengan total.
 class OrderPage extends StatefulWidget {
@@ -127,7 +128,7 @@ class _MenuGrid extends StatelessWidget {
             key: Key('menu-${item.id}'),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: item.soldOut ? null : () => context.read<CartCubit>().add(item),
+              onTap: item.soldOut ? null : () => _addItem(context, item),
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(
@@ -147,6 +148,16 @@ class _MenuGrid extends StatelessWidget {
       ],
     );
   }
+}
+
+Future<void> _addItem(BuildContext context, MenuItem item) async {
+  final cart = context.read<CartCubit>();
+  if (!item.hasModifiers) {
+    cart.add(item);
+    return;
+  }
+  final chosen = await showModifierDialog(context, item);
+  if (chosen != null) cart.add(item, modifiers: chosen);
 }
 
 class _CartPanel extends StatelessWidget {
@@ -238,7 +249,7 @@ class _CartLineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<CartCubit>();
-    final id = line.item.id;
+    final id = line.key;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -248,6 +259,11 @@ class _CartLineRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(line.item.name, style: Theme.of(context).textTheme.titleSmall),
+                if (line.modifiers.isNotEmpty)
+                  Text(
+                    line.modifiers.map((m) => m.name).join(', '),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 Text(formatRupiah(line.item.price)),
               ],
             ),

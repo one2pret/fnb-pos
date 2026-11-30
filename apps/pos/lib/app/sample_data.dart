@@ -23,6 +23,29 @@ const sampleCashiers = [
 
 const samplePins = {'demo-rina': '1234', 'demo-dimas': '5678', 'demo-sari': '0000'};
 
+const _levelPedas = ModifierGroup(
+  id: 'level-pedas',
+  name: 'Level pedas',
+  minSelect: 1,
+  maxSelect: 1,
+  options: [
+    ModifierOption(id: 'tidak-pedas', name: 'Tidak pedas', price: 0),
+    ModifierOption(id: 'sedang', name: 'Sedang', price: 0),
+    ModifierOption(id: 'pedas', name: 'Pedas', price: 0),
+    ModifierOption(id: 'extra-pedas', name: 'Extra pedas', price: 1000),
+  ],
+);
+
+const _tambahanGeprek = ModifierGroup(
+  id: 'tambahan',
+  name: 'Tambahan',
+  maxSelect: 2,
+  options: [
+    ModifierOption(id: 'telur', name: 'Telur', price: 4000),
+    ModifierOption(id: 'keju', name: 'Extra Keju', price: 5000),
+  ],
+);
+
 const sampleMenu = Menu(
   categories: [
     MenuCategory(id: 'makanan', name: 'Makanan'),
@@ -32,7 +55,13 @@ const sampleMenu = Menu(
   ],
   items: [
     MenuItem(id: 'nasi-goreng', categoryId: 'makanan', name: 'Nasi Goreng', price: 25000),
-    MenuItem(id: 'ayam-geprek', categoryId: 'makanan', name: 'Ayam Geprek', price: 20000),
+    MenuItem(
+      id: 'ayam-geprek',
+      categoryId: 'makanan',
+      name: 'Ayam Geprek',
+      price: 20000,
+      modifierGroups: [_levelPedas, _tambahanGeprek],
+    ),
     MenuItem(id: 'mie-ayam', categoryId: 'makanan', name: 'Mie Ayam', price: 15000),
     MenuItem(id: 'nasi-liwet', categoryId: 'makanan', name: 'Nasi Liwet', price: 28000),
     MenuItem(id: 'sop-buntut', categoryId: 'makanan', name: 'Sop Buntut', price: 45000),
