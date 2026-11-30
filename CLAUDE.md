@@ -20,7 +20,7 @@ packages/core/test_vectors/  Kasus uji JSON netral bahasa — sumber kebenaran l
 supabase/migrations/  Skema Postgres + RLS (SQL)
 supabase/tests/       Tes isolasi tenant (jalan di Postgres lokal)
 docs/                 Spesifikasi, ADR, dokumen agent
-.scratch/             Tiket lokal (sebelum pindah ke GitHub Issues)
+.scratch/             Catatan kerja per minggu (tiket ada di GitHub Issues)
 ```
 
 ## Aturan yang tidak boleh dilanggar
@@ -62,7 +62,7 @@ Skill di `.claude/skills/` berasal dari mattpocock/skills (MIT). Contoh kodenya 
 
 ### Issue tracker
 
-Saat ini tiket lokal di `.scratch/` (belum ada remote GitHub). Setelah repo GitHub dibuat, ganti isi `docs/agents/issue-tracker.md` dengan `docs/agents/issue-tracker-github.md.next`. See `docs/agents/issue-tracker.md`.
+GitHub Issues di `one2pret/fnb-pos` (lewat `gh`; di sesi cloud pakai REST `gh api repos/...`, bukan GraphQL). Label: `ready-for-agent`, `ready-for-human`, `needs-info`, plus label minggu (`minggu-1`, …); milestone "Pilot 18 Jan 2027". See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

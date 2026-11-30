@@ -5,7 +5,7 @@ POS F&B multi-tenant, offline-first. Pilot 18 Januari 2027.
 - Aturan proyek & perintah tes: [CLAUDE.md](CLAUDE.md)
 - Spesifikasi: [docs/spec/pos-januari.md](docs/spec/pos-januari.md)
 - Istilah: [GLOSSARY.md](GLOSSARY.md) · Keputusan: [docs/adr/](docs/adr/)
-- Tiket minggu ini: [.scratch/minggu-1/issues/](.scratch/minggu-1/issues/)
+- Tiket: [GitHub Issues](https://github.com/one2pret/fnb-pos/issues) (label `minggu-1`, milestone "Pilot 18 Jan 2027")
 - Skill AI yang dipakai: [docs/agents/skills-aihero.md](docs/agents/skills-aihero.md)
 
 ## Cek cepat

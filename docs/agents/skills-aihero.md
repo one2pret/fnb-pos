@@ -41,4 +41,4 @@ npx skills@latest add mattpocock/skills   # pilih skill yang sama
 claude plugins install mattpocock-skills
 ```
 
-Setelah repo GitHub dibuat: ganti `docs/agents/issue-tracker.md` dengan isi `docs/agents/issue-tracker-github.md.next` supaya `to-tickets` membuat GitHub Issues, bukan file lokal.
+Issue tracker sudah GitHub (`docs/agents/issue-tracker.md`), jadi `to-tickets` membuat GitHub Issues.
