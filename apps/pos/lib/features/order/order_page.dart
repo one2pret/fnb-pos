@@ -6,6 +6,8 @@ import 'cart_cubit.dart';
 import 'menu_repository.dart';
 import 'modifier_dialog.dart';
 
+import '../payment/cash_payment_page.dart';
+
 /// Layar 2 di mockup "Alur Kasir": kategori, grid menu, dan keranjang dengan total.
 class OrderPage extends StatefulWidget {
   const OrderPage({
