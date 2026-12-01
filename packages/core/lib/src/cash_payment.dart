@@ -32,7 +32,9 @@ List<int> suggestCashReceived(int amountDue) {
   final suggestions = <int>{amountDue};
   for (final unit in _suggestionRoundingUnits) {
     if (suggestions.length >= 4) break;
-    final roundedUp = ((amountDue + unit - 1) ~/ unit) * unit;
+    var roundedUp = ((amountDue + unit - 1) ~/ unit) * unit;
+    // Kasus degenerate: ceil(0 / unit) = 0, tidak berguna sebagai saran "lembaran berikutnya".
+    if (amountDue == 0) roundedUp += unit;
     if (roundedUp > amountDue) suggestions.add(roundedUp);
   }
   final sorted = suggestions.toList()..sort();

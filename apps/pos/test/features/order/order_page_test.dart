@@ -26,6 +26,7 @@ Future<void> pumpOrderPage(WidgetTester tester) async {
 
 void main() {
   modifierTests();
+  paymentNavigationTests();
   testWidgets('kasir mengetuk menu dan total mengikuti OrderCalculator', (tester) async {
     await pumpOrderPage(tester);
     expect(find.text('Ketuk menu untuk menambahkan'), findsOneWidget);
