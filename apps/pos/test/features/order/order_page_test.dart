@@ -114,3 +114,15 @@ void modifierTests() {
     expect(find.byKey(const Key('cart-qty-mie-ayam')), findsOneWidget);
   });
 }
+
+void paymentNavigationTests() {
+  testWidgets('tombol Bayar membuka layar bayar tunai dengan total yang sama', (tester) async {
+    await pumpOrderPage(tester);
+    await tester.tap(find.byKey(const Key('menu-mie-ayam')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pay-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Bayar Tunai'), findsOneWidget);
+    expect(find.text('Rp15.000'), findsWidgets);
+  });
+}

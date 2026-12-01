@@ -213,11 +213,7 @@ class _CartPanel extends StatelessWidget {
                       height: 56,
                       child: FilledButton(
                         key: const Key('pay-button'),
-                        onPressed: state.isEmpty
-                            ? null
-                            : () => ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Layar pembayaran menyusul')),
-                                ),
+                        onPressed: state.isEmpty ? null : () => _bayar(context, cubit, t.grandTotal),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -236,6 +232,20 @@ class _CartPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _bayar(BuildContext context, CartCubit cubit, int grandTotal) {
+  return Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => CashPaymentPage(
+        amountDue: grandTotal,
+        onSelesai: () {
+          cubit.clear();
+          Navigator.of(context).pop();
+        },
+      ),
+    ),
+  );
 }
 
 class _CartLineRow extends StatelessWidget {
