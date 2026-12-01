@@ -3,6 +3,7 @@
 library;
 
 export 'src/calculation_exception.dart';
+export 'src/cash_payment.dart';
 export 'src/discount.dart';
 export 'src/order_calculator.dart';
 export 'src/outlet_pricing.dart';
