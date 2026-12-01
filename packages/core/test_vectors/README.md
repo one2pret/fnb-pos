@@ -46,3 +46,7 @@ Langkah 1–6 sama. Lalu:
 
 - `order_totals.json`: `{ cases: [{ name, settings, lines, orderDiscount?, expected | expectedError }] }`
 - `split_equally.json`: `{ cases: [{ name, total, parts, expected }] }`
+
+## Kembalian tunai
+
+`change = amountReceived - amountDue`. Tidak masuk JSON test vectors (bukan aturan hitung Order) — diuji langsung di `cash_payment_test.dart`. Keduanya harus ≥ 0, selain itu error `amount_must_not_be_negative`.

@@ -25,6 +25,8 @@ Future<void> pumpOrderPage(WidgetTester tester) async {
 }
 
 void main() {
+  modifierTests();
+  paymentNavigationTests();
   testWidgets('kasir mengetuk menu dan total mengikuti OrderCalculator', (tester) async {
     await pumpOrderPage(tester);
     expect(find.text('Ketuk menu untuk menambahkan'), findsOneWidget);
@@ -68,5 +70,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('cart-qty-mie-ayam')), findsNothing);
     expect(find.text('Rp0'), findsOneWidget);
+  });
+}
+
+void modifierTests() {
+  testWidgets('Ayam Geprek membuka dialog; tombol Tambah aktif setelah level pedas dipilih', (tester) async {
+    await pumpOrderPage(tester);
+    await tester.tap(find.byKey(const Key('menu-ayam-geprek')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Level pedas (wajib)'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('modifier-confirm'))).onPressed, isNull);
+    expect(find.byKey(const Key('cart-qty-ayam-geprek')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('modifier-option-pedas')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('modifier-confirm'))).onPressed, isNotNull);
+
+    await tester.tap(find.byKey(const Key('modifier-option-telur')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('modifier-confirm')));
+    await tester.pumpAndSettle();
+
+    // 20.000 + Telur 4.000 = 24.000 → service 1.200, PB1 2.520, dibulatkan Rp27.700.
+    expect(find.text('Level pedas (wajib)'), findsNothing);
+    expect(find.textContaining('Pedas'), findsWidgets);
+    expect(tester.widget<Text>(find.byKey(const Key('total-Subtotal'))).data, '24.000');
+    expect(find.text('Rp27.700'), findsOneWidget);
+  });
+
+  testWidgets('batal di dialog tidak menambah apa pun', (tester) async {
+    await pumpOrderPage(tester);
+    await tester.tap(find.byKey(const Key('menu-ayam-geprek')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('modifier-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ketuk menu untuk menambahkan'), findsOneWidget);
+  });
+
+  testWidgets('menu tanpa modifier langsung masuk keranjang', (tester) async {
+    await pumpOrderPage(tester);
+    await tester.tap(find.byKey(const Key('menu-mie-ayam')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cart-qty-mie-ayam')), findsOneWidget);
+  });
+}
+
+void paymentNavigationTests() {
+  testWidgets('tombol Bayar membuka layar bayar tunai dengan total yang sama', (tester) async {
+    await pumpOrderPage(tester);
+    await tester.tap(find.byKey(const Key('menu-mie-ayam')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pay-button')));
+    await tester.pumpAndSettle();
+    // Mie Ayam Rp15.000 + service 5% (750) + PB1 10% (1.575) = 17.325, dibulatkan Rp100 → Rp17.300.
+    expect(find.text('Bayar Tunai'), findsOneWidget);
+    expect(find.text('Rp17.300'), findsWidgets);
   });
 }
