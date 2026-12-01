@@ -123,7 +123,8 @@ void paymentNavigationTests() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pay-button')));
     await tester.pumpAndSettle();
+    // Mie Ayam Rp15.000 + service 5% (750) + PB1 10% (1.575) = 17.325, dibulatkan Rp100 → Rp17.300.
     expect(find.text('Bayar Tunai'), findsOneWidget);
-    expect(find.text('Rp15.000'), findsWidgets);
+    expect(find.text('Rp17.300'), findsWidgets);
   });
 }
