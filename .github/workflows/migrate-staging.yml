@@ -1,0 +1,56 @@
+name: Migrasi Supabase (staging)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+  workflow_dispatch: {}
+
+concurrency:
+  group: migrate-staging
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Terapkan migrasi ke staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Ambil project ref dari SUPABASE_PROJECT_URL
+        id: ref
+        env:
+          PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+        run: |
+          if [ -z "${PROJECT_URL:-}" ]; then
+            echo "Secret SUPABASE_PROJECT_URL belum diisi." >&2
+            exit 1
+          fi
+          # https://<ref>.supabase.co -> <ref>
+          REF=$(echo "$PROJECT_URL" | sed -E 's#https?://([a-z0-9]+)\.supabase\.co/?.*#\1#')
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
+      - name: Link ke project staging
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          supabase link --project-ref "${{ steps.ref.outputs.ref }}" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Terapkan migrasi (supabase db push)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          supabase db push --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Ringkasan
+        run: |
+          echo "### Migrasi Supabase staging" >> "$GITHUB_STEP_SUMMARY"
+          echo "Project ref: \`${{ steps.ref.outputs.ref }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Semua file di \`supabase/migrations/\` sudah diterapkan (yang belum pernah jalan saja)." >> "$GITHUB_STEP_SUMMARY"
