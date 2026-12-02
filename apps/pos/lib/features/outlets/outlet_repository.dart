@@ -2,9 +2,10 @@ import 'package:fnb_core/fnb_core.dart';
 
 /// Cabang milik tenant user yang sedang login.
 class Outlet {
-  const Outlet({required this.id, required this.name, required this.pricing});
+  const Outlet({required this.id, required this.tenantId, required this.name, required this.pricing});
 
   final String id;
+  final String tenantId;
   final String name;
 
   /// Pengaturan hitung Cabang (PB1, service, pembulatan) dari tabel `outlets`.
@@ -14,6 +15,7 @@ class Outlet {
   factory Outlet.fromRow(Map<String, dynamic> row) {
     return Outlet(
       id: row['id'] as String,
+      tenantId: row['tenant_id'] as String,
       name: row['name'] as String,
       pricing: OutletPricing(
         taxBps: (row['tax_bps'] as num).toInt(),
@@ -24,6 +26,18 @@ class Outlet {
       ),
     );
   }
+
+  /// Kebalikan [Outlet.fromRow]; dipakai untuk menyimpan Cabang terdaftar di perangkat.
+  Map<String, Object> toRow() => {
+        'id': id,
+        'tenant_id': tenantId,
+        'name': name,
+        'tax_bps': pricing.taxBps,
+        'prices_include_tax': pricing.pricesIncludeTax,
+        'service_charge_bps': pricing.serviceChargeBps,
+        'tax_on_service': pricing.taxOnService,
+        'rounding_unit': pricing.roundingUnit,
+      };
 }
 
 class OutletLoadException implements Exception {
