@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../app/layout.dart';
+
 import 'pin_login_cubit.dart';
 import 'pin_login_repository.dart';
 
@@ -18,23 +20,42 @@ class PinLoginPage extends StatelessWidget {
       listener: (context, state) => onLoggedIn(context, state.selected!),
       child: Scaffold(
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 64, vertical: 40),
-            child: BlocBuilder<PinLoginCubit, PinLoginState>(
-              builder: (context, state) {
-                if (state.status == PinLoginStatus.loading) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                return Row(
+          child: BlocBuilder<PinLoginCubit, PinLoginState>(
+            builder: (context, state) {
+              if (state.status == PinLoginStatus.loading) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              // HP: daftar kasir di atas, PIN pad di bawah, bisa digulir.
+              if (isCompactWidth(context, breakpoint: 720)) {
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _CashierList(state: state, compact: true),
+                          const SizedBox(height: 16),
+                          _PinPad(state: state, compact: true),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 64, vertical: 40),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(child: _CashierList(state: state)),
                     const SizedBox(width: 48),
                     SizedBox(width: 400, child: _PinPad(state: state)),
                   ],
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -43,9 +64,10 @@ class PinLoginPage extends StatelessWidget {
 }
 
 class _CashierList extends StatelessWidget {
-  const _CashierList({required this.state});
+  const _CashierList({required this.state, this.compact = false});
 
   final PinLoginState state;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -56,15 +78,16 @@ class _CashierList extends StatelessWidget {
         Text('Siapa yang bertugas?', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 8),
         Text('Pilih nama Anda, lalu masukkan PIN 4 digit.', style: theme.textTheme.bodyLarge),
-        const SizedBox(height: 24),
+        SizedBox(height: compact ? 16 : 24),
         Wrap(
-          spacing: 16,
-          runSpacing: 16,
+          spacing: compact ? 8 : 16,
+          runSpacing: compact ? 8 : 16,
           children: [
             for (final cashier in state.cashiers)
               _CashierTile(
                 cashier: cashier,
                 selected: state.selected?.userId == cashier.userId,
+                compact: compact,
               ),
           ],
         ),
@@ -74,17 +97,20 @@ class _CashierList extends StatelessWidget {
 }
 
 class _CashierTile extends StatelessWidget {
-  const _CashierTile({required this.cashier, required this.selected});
+  const _CashierTile({required this.cashier, required this.selected, this.compact = false});
 
   final Cashier cashier;
   final bool selected;
+
+  /// HP: tombol selebar layar dan lebih pendek.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return SizedBox(
-      width: 300,
-      height: 88,
+      width: compact ? double.infinity : 300,
+      height: compact ? 64 : 88,
       child: OutlinedButton(
         key: Key('cashier-${cashier.userId}'),
         style: OutlinedButton.styleFrom(
@@ -115,9 +141,10 @@ class _CashierTile extends StatelessWidget {
 }
 
 class _PinPad extends StatelessWidget {
-  const _PinPad({required this.state});
+  const _PinPad({required this.state, this.compact = false});
 
   final PinLoginState state;
+  final bool compact;
 
   String? _message(PinLoginCubit cubit) {
     return switch (state.status) {
@@ -136,7 +163,7 @@ class _PinPad extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(compact ? 16 : 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -180,7 +207,7 @@ class _PinPad extends StatelessWidget {
               shrinkWrap: true,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 1.7,
+              childAspectRatio: compact ? 1.9 : 1.7,
               physics: const NeverScrollableScrollPhysics(),
               children: [
                 for (final digit in const ['1', '2', '3', '4', '5', '6', '7', '8', '9'])
@@ -213,7 +240,8 @@ class _KeyButton extends StatelessWidget {
         textStyle: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
       ),
       onPressed: onPressed,
-      child: Text(label),
+      // FittedBox: label panjang ("Hapus") mengecil, tidak terpotong jadi dua baris di HP.
+      child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
     );
   }
 }

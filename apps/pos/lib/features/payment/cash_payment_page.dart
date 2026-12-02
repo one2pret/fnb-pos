@@ -56,9 +56,7 @@ class _InputViewState extends State<_InputView> {
     return BlocBuilder<CashPaymentCubit, CashPaymentState>(
       builder: (context, state) {
         final sufficient = state.change.isSufficient;
-        return Center(
-          child: SizedBox(
-            width: 420,
+        return _Centered(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -122,7 +120,6 @@ class _InputViewState extends State<_InputView> {
                 ),
               ],
             ),
-          ),
         );
       },
     );
@@ -138,9 +135,7 @@ class _ReceiptView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Center(
-      child: SizedBox(
-        width: 420,
+    return _Centered(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -164,7 +159,6 @@ class _ReceiptView extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }
@@ -189,6 +183,27 @@ class _ReceiptRow extends StatelessWidget {
           Text(label, style: style),
           Text(formatRupiah(amount, symbol: true), key: Key('receipt-$label'), style: style),
         ],
+      ),
+    );
+  }
+}
+
+/// Isi layar bayar: maksimal 420 dp di tengah, diberi jarak tepi di HP, dan bisa
+/// digulir supaya tidak terpotong saat keyboard angka muncul.
+class _Centered extends StatelessWidget {
+  const _Centered({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: child,
+        ),
       ),
     );
   }
