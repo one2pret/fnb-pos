@@ -20,7 +20,7 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0  # dikunci: versi "latest" sempat mengubah perilaku db push
 
       - name: Ambil project ref dari SUPABASE_PROJECT_URL
         id: ref
@@ -47,7 +47,9 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
-          supabase db push --password "$SUPABASE_DB_PASSWORD"
+          # --remote: target project yang sudah di-link (tanpa ini CLI mengira database lokal)
+          # --yes: wajib di CI karena tidak ada orang yang menjawab konfirmasi
+          supabase db push --remote --yes --password "$SUPABASE_DB_PASSWORD"
 
       - name: Ringkasan
         run: |
