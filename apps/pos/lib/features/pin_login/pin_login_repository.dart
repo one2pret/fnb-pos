@@ -1,3 +1,5 @@
+import 'pin_hash.dart';
+
 /// Kasir yang boleh masuk di Perangkat ini (Keanggotaan aktif di Cabang perangkat).
 class Cashier {
   const Cashier({required this.userId, required this.name, required this.roleLabel});
@@ -38,4 +40,20 @@ class InMemoryPinVerifier implements PinVerifier {
 
   @override
   Future<bool> verify(String userId, String pin) async => pinsByUserId[userId] == pin;
+}
+
+/// Verifikasi PIN sungguhan (ADR-0005): membandingkan dengan hash Argon2id yang
+/// tersinkron dari `memberships.pin_hash`, murni offline — tidak ada panggilan jaringan.
+/// [pinHashByUserId] datang dari baris Keanggotaan yang disinkron PowerSync (#8 lanjutan).
+class Argon2PinVerifier implements PinVerifier {
+  const Argon2PinVerifier(this.pinHashByUserId);
+
+  final Map<String, String> pinHashByUserId;
+
+  @override
+  Future<bool> verify(String userId, String pin) async {
+    final hash = pinHashByUserId[userId];
+    if (hash == null) return false;
+    return verifyPinHash(pin, hash);
+  }
 }
