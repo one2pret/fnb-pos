@@ -6,6 +6,7 @@ import 'cart_cubit.dart';
 import 'menu_repository.dart';
 import 'modifier_dialog.dart';
 
+import '../../app/layout.dart';
 import '../payment/cash_payment_page.dart';
 
 /// Layar 2 di mockup "Alur Kasir": kategori, grid menu, dan keranjang dengan total.
@@ -32,14 +33,20 @@ class _OrderPageState extends State<OrderPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final compact = isCompactWidth(context);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: theme.colorScheme.surface,
-        title: Text(widget.outletName),
+        title: Text(widget.outletName, overflow: TextOverflow.ellipsis),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 24),
-            child: Center(child: Text('Kasir: ${widget.cashierName}', style: theme.textTheme.titleMedium)),
+            padding: EdgeInsets.only(right: compact ? 12 : 24),
+            child: Center(
+              child: Text(
+                compact ? widget.cashierName : 'Kasir: ${widget.cashierName}',
+                style: compact ? theme.textTheme.bodyMedium : theme.textTheme.titleMedium,
+              ),
+            ),
           ),
         ],
       ),
@@ -50,6 +57,25 @@ class _OrderPageState extends State<OrderPage> {
           if (menu == null) return const Center(child: CircularProgressIndicator());
           final categoryId = _categoryId ?? (menu.categories.isEmpty ? null : menu.categories.first.id);
           final items = menu.items.where((i) => i.categoryId == categoryId).toList();
+          void selectCategory(String id) => setState(() => _categoryId = id);
+          if (compact) {
+            // HP: kategori digeser di atas, menu 2 kolom, keranjang dibuka dari bar bawah.
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 60,
+                  child: _CategoryChips(
+                    categories: menu.categories,
+                    selectedId: categoryId,
+                    onSelected: selectCategory,
+                  ),
+                ),
+                Expanded(child: _MenuGrid(items: items, compact: true)),
+                const _CartBar(),
+              ],
+            );
+          }
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -58,7 +84,7 @@ class _OrderPageState extends State<OrderPage> {
                 child: _CategoryRail(
                   categories: menu.categories,
                   selectedId: categoryId,
-                  onSelected: (id) => setState(() => _categoryId = id),
+                  onSelected: selectCategory,
                 ),
               ),
               Expanded(child: _MenuGrid(items: items)),
@@ -110,20 +136,49 @@ class _CategoryRail extends StatelessWidget {
   }
 }
 
+/// Kategori sebagai baris chip yang bisa digeser (HP).
+class _CategoryChips extends StatelessWidget {
+  const _CategoryChips({required this.categories, required this.selectedId, required this.onSelected});
+
+  final List<MenuCategory> categories;
+  final String? selectedId;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      itemCount: categories.length,
+      separatorBuilder: (context, index) => const SizedBox(width: 8),
+      itemBuilder: (context, i) {
+        final c = categories[i];
+        return ChoiceChip(
+          key: Key('category-${c.id}'),
+          label: Text(c.name),
+          selected: c.id == selectedId,
+          onSelected: (_) => onSelected(c.id),
+        );
+      },
+    );
+  }
+}
+
 class _MenuGrid extends StatelessWidget {
-  const _MenuGrid({required this.items});
+  const _MenuGrid({required this.items, this.compact = false});
 
   final List<MenuItem> items;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return GridView.count(
-      padding: const EdgeInsets.all(16),
-      crossAxisCount: 3,
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 2,
+      padding: EdgeInsets.all(compact ? 12 : 16),
+      crossAxisCount: compact ? 2 : 3,
+      mainAxisSpacing: compact ? 8 : 12,
+      crossAxisSpacing: compact ? 8 : 12,
+      childAspectRatio: compact ? 1.4 : 2,
       children: [
         for (final item in items)
           Card.outlined(
@@ -132,12 +187,19 @@ class _MenuGrid extends StatelessWidget {
             child: InkWell(
               onTap: item.soldOut ? null : () => _addItem(context, item),
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: EdgeInsets.all(compact ? 10 : 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(item.name, style: theme.textTheme.titleMedium),
+                    Flexible(
+                      child: Text(
+                        item.name,
+                        style: compact ? theme.textTheme.titleSmall : theme.textTheme.titleMedium,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     Text(
                       item.soldOut ? 'Habis' : formatRupiah(item.price),
                       style: TextStyle(color: item.soldOut ? theme.colorScheme.error : null),
@@ -163,7 +225,10 @@ Future<void> _addItem(BuildContext context, MenuItem item) async {
 }
 
 class _CartPanel extends StatelessWidget {
-  const _CartPanel();
+  const _CartPanel({this.beforePay});
+
+  /// HP: menutup panel keranjang sebelum pindah ke layar bayar.
+  final VoidCallback? beforePay;
 
   @override
   Widget build(BuildContext context) {
@@ -215,7 +280,13 @@ class _CartPanel extends StatelessWidget {
                       height: 56,
                       child: FilledButton(
                         key: const Key('pay-button'),
-                        onPressed: state.isEmpty ? null : () => _bayar(context, cubit, t.grandTotal),
+                        onPressed: state.isEmpty
+                            ? null
+                            : () {
+                                final navigator = Navigator.of(context);
+                                beforePay?.call();
+                                _bayar(navigator, cubit, t.grandTotal);
+                              },
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
@@ -236,18 +307,85 @@ class _CartPanel extends StatelessWidget {
   }
 }
 
-Future<void> _bayar(BuildContext context, CartCubit cubit, int grandTotal) {
-  return Navigator.of(context).push(
+Future<void> _bayar(NavigatorState navigator, CartCubit cubit, int grandTotal) {
+  return navigator.push(
     MaterialPageRoute<void>(
       builder: (_) => CashPaymentPage(
         amountDue: grandTotal,
         onSelesai: () {
           cubit.clear();
-          Navigator.of(context).pop();
+          navigator.pop();
         },
       ),
     ),
   );
+}
+
+/// HP: bar di bawah menu berisi jumlah item dan total; ketuk untuk membuka keranjang.
+class _CartBar extends StatelessWidget {
+  const _CartBar();
+
+  Future<void> _openCart(BuildContext context) {
+    final cubit = context.read<CartCubit>();
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.85,
+        child: BlocProvider.value(
+          value: cubit,
+          child: _CartPanel(beforePay: () => Navigator.of(sheetContext).pop()),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocBuilder<CartCubit, CartState>(
+      builder: (context, state) {
+        final count = state.lines.fold<int>(0, (sum, l) => sum + l.qty);
+        return Material(
+          elevation: 8,
+          color: Theme.of(context).colorScheme.surface,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: SizedBox(
+                height: 56,
+                child: FilledButton(
+                  key: const Key('cart-bar'),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16)),
+                  onPressed: () => _openCart(context),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          state.isEmpty ? 'Keranjang kosong' : 'Keranjang ($count item)',
+                          style: const TextStyle(fontSize: 16),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        formatRupiah(state.totals.grandTotal, symbol: true),
+                        key: const Key('cart-bar-total'),
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _CartLineRow extends StatelessWidget {
