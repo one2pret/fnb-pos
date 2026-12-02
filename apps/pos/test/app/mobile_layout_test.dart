@@ -4,6 +4,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fnb_pos/app/app.dart';
 import 'package:fnb_pos/app/sample_data.dart';
+import 'package:fnb_pos/features/device/device_registry.dart';
+import 'package:fnb_pos/features/device/device_store.dart';
 import 'package:fnb_pos/features/order/menu_repository.dart';
 import 'package:fnb_pos/features/outlets/outlet_repository.dart';
 import 'package:fnb_pos/features/owner_login/owner_auth_repository.dart';
@@ -107,10 +109,14 @@ void main() {
       menuRepository: const InMemoryMenuRepository(sampleMenu),
       cashierDirectory: const InMemoryCashierDirectory(sampleCashiers),
       pinVerifier: const InMemoryPinVerifier(samplePins),
-      ownerAuth: InMemoryOwnerAuthRepository({'owner@warung-a.id': 'rahasia123'}),
-      outletRepository: InMemoryOutletRepository([
-        Outlet(id: 'o-1', name: 'Warung A - Pusat', pricing: sampleOutletPricing),
-      ]),
+      server: ServerServices(
+        ownerAuth: InMemoryOwnerAuthRepository({'owner@warung-a.id': 'rahasia123'}),
+        outlets: InMemoryOutletRepository([
+          Outlet(id: 'o-1', tenantId: 't-a', name: 'Warung A - Pusat', pricing: sampleOutletPricing),
+        ]),
+        devices: InMemoryDeviceRegistry(),
+        deviceStore: InMemoryDeviceRegistrationStore(),
+      ),
     ));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('owner-email')), 'owner@warung-a.id');
@@ -118,6 +124,14 @@ void main() {
     await tester.tap(find.byKey(const Key('owner-login-submit')));
     await tester.pumpAndSettle();
     expect(find.text('Warung A - Pusat'), findsOneWidget);
+
+    // Layar daftar perangkat juga harus utuh di HP.
+    await tester.tap(find.text('Warung A - Pusat'));
+    await tester.pumpAndSettle();
+    expect(find.text('Daftarkan Perangkat'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('register-device-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Siapa yang bertugas?'), findsOneWidget);
   });
 
   testWidgets('tablet landscape tetap memakai tata letak berdampingan', (tester) async {
