@@ -19,7 +19,7 @@ Future<void> main() async {
   SupabaseOwnerAuthRepository? auth;
   SupabaseOutletRepository? outlets;
   if (config != null) {
-    await Supabase.initialize(url: config.url, anonKey: config.publishableKey);
+    await Supabase.initialize(url: config.url, publishableKey: config.publishableKey);
     final client = Supabase.instance.client;
     auth = SupabaseOwnerAuthRepository(client);
     outlets = SupabaseOutletRepository(client);
