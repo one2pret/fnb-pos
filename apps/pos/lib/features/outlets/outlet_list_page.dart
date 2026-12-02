@@ -1,0 +1,109 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:fnb_core/fnb_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'outlet_list_cubit.dart';
+import 'outlet_repository.dart';
+
+/// Daftar Cabang milik tenant owner yang login.
+class OutletListPage extends StatelessWidget {
+  const OutletListPage({super.key, required this.onSelected, required this.onSignOut});
+
+  final void Function(BuildContext context, Outlet outlet) onSelected;
+  final void Function(BuildContext context) onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Pilih Cabang'),
+        actions: [
+          TextButton.icon(
+            key: const Key('owner-sign-out'),
+            onPressed: () => onSignOut(context),
+            icon: const Icon(Icons.logout),
+            label: const Text('Keluar'),
+          ),
+        ],
+      ),
+      body: BlocBuilder<OutletListCubit, OutletListState>(
+        builder: (context, state) {
+          switch (state.status) {
+            case OutletListStatus.loading:
+              return const Center(child: CircularProgressIndicator());
+            case OutletListStatus.error:
+              return _Message(
+                text: 'Daftar Cabang gagal dimuat. Periksa koneksi internet.',
+                action: FilledButton(
+                  key: const Key('outlet-retry'),
+                  onPressed: () => context.read<OutletListCubit>().load(),
+                  child: const Text('Coba lagi'),
+                ),
+              );
+            case OutletListStatus.loaded:
+              if (state.outlets.isEmpty) {
+                return const _Message(text: 'Belum ada Cabang untuk akun ini.');
+              }
+              return ListView.separated(
+                padding: const EdgeInsets.all(16),
+                itemCount: state.outlets.length,
+                separatorBuilder: (context, index) => const SizedBox(height: 8),
+                itemBuilder: (context, i) {
+                  final outlet = state.outlets[i];
+                  return Card(
+                    child: ListTile(
+                      key: Key('outlet-${outlet.id}'),
+                      leading: const Icon(Icons.storefront),
+                      title: Text(outlet.name),
+                      subtitle: Text(outletPricingSummary(outlet.pricing)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => onSelected(context, outlet),
+                    ),
+                  );
+                },
+              );
+          }
+        },
+      ),
+    );
+  }
+}
+
+/// Ringkasan pengaturan hitung, mis. "PB1 10% · Service 5% · Bulat Rp100".
+String outletPricingSummary(OutletPricing p) {
+  String pct(int bps) {
+    final whole = bps ~/ 100;
+    final frac = bps % 100;
+    return frac == 0 ? '$whole%' : '$whole,${frac.toString().padLeft(2, '0').replaceAll(RegExp(r'0$'), '')}%';
+  }
+
+  final parts = <String>[
+    'PB1 ${pct(p.taxBps)}${p.pricesIncludeTax ? ' (termasuk harga)' : ''}',
+    if (p.serviceChargeBps > 0) 'Service ${pct(p.serviceChargeBps)}',
+    if (p.roundingUnit > 0) 'Bulat Rp${p.roundingUnit}',
+  ];
+  return parts.join(' · ');
+}
+
+class _Message extends StatelessWidget {
+  const _Message({required this.text, this.action});
+
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(text, textAlign: TextAlign.center),
+            if (action != null) ...[const SizedBox(height: 16), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -8,7 +8,9 @@ name: Preview web
 #   CLOUDFLARE_ACCOUNT_ID  ID akun Cloudflare
 # Tanpa secret, workflow tetap membangun web (memastikan build tidak rusak) tapi tidak mengunggah.
 #
-# Catatan: preview memakai data contoh (sample_data.dart), tidak ada kunci rahasia di dalamnya.
+# Catatan: bila secret SUPABASE_PROJECT_URL + SUPABASE_ANON_KEY (berisi publishable key) ada, preview
+# dimulai dari login owner ke Supabase staging. Tanpa itu, mode demo dengan data contoh.
+# Secret key / service role tidak pernah dimasukkan ke build.
 on:
   push:
     branches: [main]
@@ -47,8 +49,16 @@ jobs:
           fi
       - run: flutter pub get
         working-directory: apps/pos
-      - run: flutter build web --release
+      - name: Build web (terhubung ke Supabase staging bila secret ada)
         working-directory: apps/pos
+        env:
+          # Hanya URL + publishable key (boleh ada di aplikasi, dibatasi RLS). Secret key tidak pernah dipakai di sini.
+          SUPABASE_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build web --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
 
       - name: Cek secret Cloudflare
         id: cf

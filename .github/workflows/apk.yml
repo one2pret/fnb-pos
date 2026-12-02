@@ -43,7 +43,14 @@ jobs:
             flutter create . --org id.fnbpos --project-name fnb_pos --platforms android
           fi
       - run: flutter pub get
-      - run: flutter build apk --debug
+      - name: Build APK debug (terhubung ke Supabase staging bila secret ada)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build apk --debug \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
       - name: Cek targetSdk APK
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)

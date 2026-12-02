@@ -21,6 +21,19 @@ Lalu di `android/app/build.gradle.kts` set `targetSdk = 36` (wajib Google Play s
 
 Data contoh di `lib/main.dart`: Rina (PIN 1234), Dimas (5678), Sari (0000).
 
+## Terhubung ke Supabase (login owner)
+
+Tanpa konfigurasi, aplikasi jalan dalam **mode demo** (langsung ke login PIN). Untuk login owner
+dengan email lalu melihat daftar Cabang, isi alamat project dan **publishable key** saat build/run:
+
+```bash
+flutter run --dart-define=SUPABASE_URL=https://<ref>.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+Workflow preview web dan APK mengisi ini otomatis dari secret repo. Jangan pernah memakai
+secret key (`sb_secret_...`) di aplikasi; `SupabaseConfig` menolaknya.
+
 ## Struktur
 
 ```

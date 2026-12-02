@@ -1,19 +1,39 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app.dart';
 import 'app/sample_data.dart';
+import 'app/supabase_config.dart';
 import 'features/order/menu_repository.dart';
+import 'features/outlets/supabase_outlet_repository.dart';
+import 'features/owner_login/supabase_owner_auth_repository.dart';
 import 'features/pin_login/pin_login_repository.dart';
 
-/// Sementara memakai data contoh (lib/app/sample_data.dart).
-void main() {
+/// Dengan --dart-define Supabase: mulai dari login owner → daftar Cabang.
+/// Tanpa itu: mode demo langsung ke login PIN dengan data contoh (lib/app/sample_data.dart).
+/// Kasir, PIN, dan menu masih data contoh sampai #7/#8.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final config = SupabaseConfig.fromEnvironment();
+
+  SupabaseOwnerAuthRepository? auth;
+  SupabaseOutletRepository? outlets;
+  if (config != null) {
+    await Supabase.initialize(url: config.url, publishableKey: config.publishableKey);
+    final client = Supabase.instance.client;
+    auth = SupabaseOwnerAuthRepository(client);
+    outlets = SupabaseOutletRepository(client);
+  }
+
   runApp(
-    const PosApp(
+    PosApp(
       outletName: sampleOutletName,
       outletPricing: sampleOutletPricing,
-      cashierDirectory: InMemoryCashierDirectory(sampleCashiers),
-      pinVerifier: InMemoryPinVerifier(samplePins),
-      menuRepository: InMemoryMenuRepository(sampleMenu),
+      cashierDirectory: const InMemoryCashierDirectory(sampleCashiers),
+      pinVerifier: const InMemoryPinVerifier(samplePins),
+      menuRepository: const InMemoryMenuRepository(sampleMenu),
+      ownerAuth: auth,
+      outletRepository: outlets,
     ),
   );
 }
