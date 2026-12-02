@@ -99,7 +99,9 @@ class _InputViewState extends State<_InputView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(sufficient ? 'Kembalian' : 'Kurang', style: theme.textTheme.titleMedium),
+                    Flexible(
+                      child: Text(sufficient ? 'Kembalian' : 'Kurang', style: theme.textTheme.titleMedium),
+                    ),
                     Text(
                       formatRupiah(state.change.change.abs(), symbol: true),
                       key: const Key('change-amount'),
@@ -180,7 +182,8 @@ class _ReceiptRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: style),
+          Flexible(child: Text(label, style: style, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 8),
           Text(formatRupiah(amount, symbol: true), key: Key('receipt-$label'), style: style),
         ],
       ),

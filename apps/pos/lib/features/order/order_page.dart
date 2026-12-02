@@ -178,7 +178,7 @@ class _MenuGrid extends StatelessWidget {
       crossAxisCount: compact ? 2 : 3,
       mainAxisSpacing: compact ? 8 : 12,
       crossAxisSpacing: compact ? 8 : 12,
-      childAspectRatio: compact ? 1.6 : 2,
+      childAspectRatio: compact ? 1.4 : 2,
       children: [
         for (final item in items)
           Card.outlined(
@@ -187,12 +187,19 @@ class _MenuGrid extends StatelessWidget {
             child: InkWell(
               onTap: item.soldOut ? null : () => _addItem(context, item),
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: EdgeInsets.all(compact ? 10 : 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(item.name, style: theme.textTheme.titleMedium),
+                    Flexible(
+                      child: Text(
+                        item.name,
+                        style: compact ? theme.textTheme.titleSmall : theme.textTheme.titleMedium,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     Text(
                       item.soldOut ? 'Habis' : formatRupiah(item.price),
                       style: TextStyle(color: item.soldOut ? theme.colorScheme.error : null),
@@ -351,14 +358,19 @@ class _CartBar extends StatelessWidget {
                 height: 56,
                 child: FilledButton(
                   key: const Key('cart-bar'),
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16)),
                   onPressed: () => _openCart(context),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        state.isEmpty ? 'Keranjang kosong' : 'Keranjang ($count item)',
-                        style: const TextStyle(fontSize: 16),
+                      Flexible(
+                        child: Text(
+                          state.isEmpty ? 'Keranjang kosong' : 'Keranjang ($count item)',
+                          style: const TextStyle(fontSize: 16),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Text(
                         formatRupiah(state.totals.grandTotal, symbol: true),
                         key: const Key('cart-bar-total'),
