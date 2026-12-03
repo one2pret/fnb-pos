@@ -67,7 +67,7 @@ Ditegakkan oleh RLS dan diuji di `supabase/tests/rls_isolation.sql`.
 
 ## Pertanyaan terbuka
 
-- [ ] Autentikasi perangkat: perangkat login sebagai akun manager yang mendaftarkannya, atau akun perangkat khusus? Menentukan aturan sync PowerSync dan siapa yang tercatat di `created_by`.
+- [ ] Autentikasi perangkat: perangkat login sebagai akun manager yang mendaftarkannya, atau akun perangkat khusus? Menentukan aturan sync PowerSync dan siapa yang tercatat di `created_by`. → usulan: akun perangkat khusus, lihat ADR-0006.
 - [ ] Algoritma hash PIN yang bisa diverifikasi offline di Dart (usulan: argon2id via package `cryptography`).
 - [ ] Payment gateway: Xendit atau Midtrans (ajukan keduanya, pakai yang disetujui lebih dulu).
 - [ ] Outlet pilot dan perangkat yang tersedia di sana.
