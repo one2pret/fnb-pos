@@ -1,0 +1,46 @@
+name: Deploy Edge Functions (staging)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+  workflow_dispatch: {}
+
+concurrency:
+  group: deploy-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy register-device ke staging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+
+      - name: Ambil project ref dari SUPABASE_PROJECT_URL
+        id: ref
+        env:
+          PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+        run: |
+          if [ -z "${PROJECT_URL:-}" ]; then
+            echo "Secret SUPABASE_PROJECT_URL belum diisi." >&2
+            exit 1
+          fi
+          REF=$(echo "$PROJECT_URL" | sed -E 's#https?://([a-z0-9]+)\.supabase\.co/?.*#\1#')
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
+      # --no-verify-jwt: function memverifikasi JWT sendiri (auth.getUser) karena project memakai
+      # kunci penandatangan JWT baru. Kunci rahasia (service role) disuntikkan Supabase ke
+      # environment function; TIDAK pernah ada di repo atau aplikasi (CLAUDE.md aturan 6).
+      - name: Deploy register-device
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          supabase functions deploy register-device \
+            --project-ref "${{ steps.ref.outputs.ref }}" \
+            --no-verify-jwt
