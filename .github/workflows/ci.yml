@@ -68,3 +68,14 @@ jobs:
         env:
           ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
         run: bash supabase/tests/run_local.sh
+
+  functions:
+    name: Edge Functions (logika murni, Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tes logika register-device
+        run: node --test --experimental-strip-types supabase/functions/register-device/logic.test.ts
