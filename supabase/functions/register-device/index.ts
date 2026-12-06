@@ -34,6 +34,17 @@ function reply(body: Record<string, unknown>, status = 200): Response {
   });
 }
 
+function namedKey(envName: string, name = "default"): string | undefined {
+  const raw = Deno.env.get(envName);
+  if (!raw) return undefined;
+  try {
+    const value = (JSON.parse(raw) as Record<string, string>)[name];
+    return typeof value === "string" && value.length > 0 ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function fail(error: string): Response {
   return reply({ error }, statusFor(error));
 }
@@ -43,8 +54,11 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return fail("invalid_method");
 
   const url = Deno.env.get("SUPABASE_URL")!;
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  // Kunci baru (sb_publishable_/sb_secret_) disuntikkan sebagai JSON {"default": ...};
+  // kunci lama (anon/service_role) dipakai hanya bila yang baru tidak ada.
+  const anonKey = namedKey("SUPABASE_PUBLISHABLE_KEYS") ?? Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceKey = namedKey("SUPABASE_SECRET_KEYS") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey || !serviceKey) return fail("server_misconfigured");
 
   const authHeader = req.headers.get("Authorization") ?? "";
   const token = authHeader.replace(/^Bearer\s+/i, "");
