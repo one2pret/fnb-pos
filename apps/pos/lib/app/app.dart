@@ -2,6 +2,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/device/device_registration.dart';
+import '../features/device/device_registry.dart';
+import '../features/device/device_store.dart';
+import '../features/device/kds_placeholder_page.dart';
+import '../features/device/register_device_cubit.dart';
+import '../features/device/register_device_page.dart';
 import '../features/order/cart_cubit.dart';
 import '../features/order/menu_repository.dart';
 import '../features/order/order_page.dart';
@@ -16,11 +22,28 @@ import '../features/pin_login/pin_login_page.dart';
 import '../features/pin_login/pin_login_repository.dart';
 import 'theme.dart';
 
+/// Sambungan ke server untuk login owner dan pendaftaran perangkat.
+/// null = mode demo tanpa server.
+class ServerServices {
+  const ServerServices({
+    required this.ownerAuth,
+    required this.outlets,
+    required this.devices,
+    required this.deviceStore,
+  });
+
+  final OwnerAuthRepository ownerAuth;
+  final OutletRepository outlets;
+  final DeviceRegistry devices;
+  final DeviceRegistrationStore deviceStore;
+}
+
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
 ///
-/// Bila [ownerAuth] dan [outletRepository] diisi, aplikasi dimulai dari login owner →
-/// daftar Cabang → login PIN kasir di Cabang terpilih. Bila tidak, langsung ke login PIN
-/// dengan [outletName]/[outletPricing] (mode demo tanpa server).
+/// Dengan [server]:
+/// - perangkat sudah terdaftar ([registration] terisi) → langsung login PIN Cabang itu;
+/// - belum → login owner → pilih Cabang → daftarkan perangkat → login PIN.
+/// Tanpa [server]: mode demo, langsung login PIN dengan [outletName]/[outletPricing].
 class PosApp extends StatelessWidget {
   const PosApp({
     super.key,
@@ -29,8 +52,8 @@ class PosApp extends StatelessWidget {
     required this.cashierDirectory,
     required this.pinVerifier,
     required this.menuRepository,
-    this.ownerAuth,
-    this.outletRepository,
+    this.server,
+    this.registration,
   });
 
   final String outletName;
@@ -40,50 +63,87 @@ class PosApp extends StatelessWidget {
   final CashierDirectory cashierDirectory;
   final PinVerifier pinVerifier;
   final MenuRepository menuRepository;
-  final OwnerAuthRepository? ownerAuth;
-  final OutletRepository? outletRepository;
+  final ServerServices? server;
+
+  /// Hasil pendaftaran yang tersimpan di perangkat (dibaca saat aplikasi dibuka).
+  final DeviceRegistration? registration;
 
   @override
   Widget build(BuildContext context) {
-    final auth = ownerAuth;
-    final outlets = outletRepository;
+    final s = server;
+    final reg = registration;
+    final Widget home;
+    if (s == null) {
+      home = _cashierFlow(outletName, outletPricing);
+    } else if (reg != null) {
+      home = _registeredHome(reg);
+    } else {
+      home = _ownerLogin(s);
+    }
     return MaterialApp(
       title: 'POS F&B',
       debugShowCheckedModeBanner: false,
       theme: buildPosTheme(),
-      home: (auth != null && outlets != null)
-          ? _ownerLogin(auth, outlets)
-          : _cashierFlow(outletName, outletPricing),
+      home: home,
     );
   }
 
-  Widget _ownerLogin(OwnerAuthRepository auth, OutletRepository outlets) {
+  Widget _ownerLogin(ServerServices s) {
     return BlocProvider(
-      create: (_) => OwnerLoginCubit(auth: auth),
+      create: (_) => OwnerLoginCubit(auth: s.ownerAuth),
       child: OwnerLoginPage(
         onLoggedIn: (context) => Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(builder: (_) => _outletList(auth, outlets)),
+          MaterialPageRoute<void>(builder: (_) => _outletList(s)),
         ),
       ),
     );
   }
 
-  Widget _outletList(OwnerAuthRepository auth, OutletRepository outlets) {
+  Widget _outletList(ServerServices s) {
     return BlocProvider(
-      create: (_) => OutletListCubit(repository: outlets)..load(),
+      create: (_) => OutletListCubit(repository: s.outlets)..load(),
       child: OutletListPage(
         onSelected: (context, outlet) => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => _cashierFlow(outlet.name, outlet.pricing)),
+          MaterialPageRoute<void>(builder: (_) => _registerDevice(s, outlet)),
         ),
         onSignOut: (context) async {
           final navigator = Navigator.of(context);
-          await auth.signOut();
+          await s.ownerAuth.signOut();
           navigator.pushReplacement(
-            MaterialPageRoute<void>(builder: (_) => _ownerLogin(auth, outlets)),
+            MaterialPageRoute<void>(builder: (_) => _ownerLogin(s)),
           );
         },
       ),
     );
+  }
+
+  Widget _registerDevice(ServerServices s, Outlet outlet) {
+    return BlocProvider(
+      create: (_) => RegisterDeviceCubit(outlet: outlet, registry: s.devices),
+      child: RegisterDevicePage(
+        onRegistered: (context, reg) async {
+          final navigator = Navigator.of(context);
+          await s.deviceStore.save(reg);
+          // Sesi owner tidak dibiarkan di perangkat kasir: kasir tidak boleh punya hak owner.
+          try {
+            await s.ownerAuth.signOut();
+          } catch (_) {
+            // Gagal logout (offline) tidak menghalangi; sesi kedaluwarsa sendiri.
+          }
+          navigator.pushAndRemoveUntil(
+            MaterialPageRoute<void>(builder: (_) => _registeredHome(reg)),
+            (_) => false,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _registeredHome(DeviceRegistration reg) {
+    return switch (reg.mode) {
+      DeviceMode.pos => _cashierFlow(reg.outlet.name, reg.outlet.pricing),
+      DeviceMode.kds => KdsPlaceholderPage(outletName: reg.outlet.name, deviceName: reg.deviceName),
+    };
   }
 
   /// Login PIN kasir lalu layar order untuk satu Cabang.

@@ -10,7 +10,7 @@ class SupabaseOutletRepository implements OutletRepository {
   final SupabaseClient _client;
 
   static const _columns =
-      'id, name, tax_bps, prices_include_tax, service_charge_bps, tax_on_service, rounding_unit';
+      'id, tenant_id, name, tax_bps, prices_include_tax, service_charge_bps, tax_on_service, rounding_unit';
 
   @override
   Future<List<Outlet>> fetchOutlets() async {
