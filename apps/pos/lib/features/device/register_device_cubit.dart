@@ -65,7 +65,8 @@ class RegisterDeviceCubit extends Cubit<RegisterDeviceState> {
     }
     emit(state.copyWith(status: RegisterDeviceStatus.submitting));
     try {
-      await _registry.register(deviceId: deviceId, outlet: outlet, name: trimmed, mode: state.mode);
+      final credentials =
+          await _registry.register(deviceId: deviceId, outlet: outlet, name: trimmed, mode: state.mode);
       emit(state.copyWith(
         status: RegisterDeviceStatus.success,
         registration: DeviceRegistration(
@@ -73,6 +74,7 @@ class RegisterDeviceCubit extends Cubit<RegisterDeviceState> {
           deviceName: trimmed,
           mode: state.mode,
           outlet: outlet,
+          credentials: credentials,
         ),
       ));
     } on DeviceRegistrationFailure catch (e) {

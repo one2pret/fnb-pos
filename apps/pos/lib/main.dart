@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/app.dart';
 import 'app/sample_data.dart';
 import 'app/supabase_config.dart';
+import 'features/device/device_auth.dart';
 import 'features/device/device_registration.dart';
 import 'features/device/device_registry.dart';
 import 'features/device/device_store.dart';
@@ -31,8 +32,17 @@ Future<void> main() async {
       outlets: SupabaseOutletRepository(client),
       devices: SupabaseDeviceRegistry(client),
       deviceStore: store,
+      deviceAuth: SupabaseDeviceAuth(client),
     );
     registration = await store.load();
+    final credentials = registration?.credentials;
+    if (credentials != null) {
+      // Sesi perangkat biasanya masih ada (diperpanjang otomatis). Bila hilang, login ulang
+      // dengan akun perangkat tersimpan — tanpa owner. Offline: lanjut, dicoba lagi nanti.
+      try {
+        await server.deviceAuth.ensureSignedIn(credentials);
+      } catch (_) {}
+    }
   }
 
   runApp(
