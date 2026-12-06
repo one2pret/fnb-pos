@@ -34,6 +34,7 @@ jobs:
           REF=$(echo "$PROJECT_URL" | sed -E 's#https?://([a-z0-9]+)\.supabase\.co/?.*#\1#')
           echo "ref=$REF" >> "$GITHUB_OUTPUT"
 
+      # --yes: CLI 3.x minta konfirmasi; di CI tidak ada terminal untuk menjawab.
       # --no-verify-jwt: function memverifikasi JWT sendiri (auth.getUser) karena project memakai
       # kunci penandatangan JWT baru. Kunci rahasia (service role) disuntikkan Supabase ke
       # environment function; TIDAK pernah ada di repo atau aplikasi (CLAUDE.md aturan 6).
@@ -43,4 +44,5 @@ jobs:
         run: |
           supabase functions deploy register-device \
             --project-ref "${{ steps.ref.outputs.ref }}" \
-            --no-verify-jwt
+            --no-verify-jwt \
+            --yes
