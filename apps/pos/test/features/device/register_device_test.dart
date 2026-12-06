@@ -3,6 +3,7 @@ import 'package:fnb_core/fnb_core.dart';
 import 'package:fnb_pos/app/app.dart';
 import 'package:fnb_pos/app/sample_data.dart';
 import 'package:fnb_pos/app/uuid.dart';
+import 'package:fnb_pos/features/device/device_auth.dart';
 import 'package:fnb_pos/features/device/device_registration.dart';
 import 'package:fnb_pos/features/device/device_registry.dart';
 import 'package:fnb_pos/features/device/device_store.dart';
@@ -24,12 +25,14 @@ class _Harness {
   final auth = InMemoryOwnerAuthRepository({'owner@warung-a.id': 'rahasia123'});
   final registry = InMemoryDeviceRegistry();
   final store = InMemoryDeviceRegistrationStore();
+  final deviceAuth = InMemoryDeviceAuth();
 
   ServerServices get server => ServerServices(
         ownerAuth: auth,
         outlets: InMemoryOutletRepository([_dago]),
         devices: registry,
         deviceStore: store,
+        deviceAuth: deviceAuth,
       );
 
   Widget app({DeviceRegistration? registration}) => PosApp(
@@ -52,6 +55,8 @@ Future<void> loginAndPickOutlet(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+const _creds = DeviceCredentials(email: 'device-d-1@devices.invalid', password: 'pw-d-1');
+
 void useTablet(WidgetTester tester) {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
@@ -65,17 +70,40 @@ void main() {
     expect(newUuidV4(), isNot(a));
   });
 
-  test('pendaftaran tersimpan dan terbaca kembali utuh', () {
-    const reg = DeviceRegistration(deviceId: 'd-1', deviceName: 'Kasir 1', mode: DeviceMode.kds, outlet: _dago);
+  test('pendaftaran tersimpan dan terbaca kembali utuh, termasuk akun perangkat', () {
+    const reg = DeviceRegistration(
+        deviceId: 'd-1', deviceName: 'Kasir 1', mode: DeviceMode.kds, outlet: _dago, credentials: _creds);
     final back = DeviceRegistration.decode(reg.encode())!;
     expect(back.deviceId, 'd-1');
+    expect(back.credentials?.email, 'device-d-1@devices.invalid');
+    expect(back.credentials?.password, 'pw-d-1');
     expect(back.mode, DeviceMode.kds);
     expect(back.outlet.tenantId, 't-a');
     expect(back.outlet.pricing.serviceChargeBps, 500);
     expect(DeviceRegistration.decode('rusak'), isNull);
   });
 
-  group('reasonForDeviceError (error database → alasan)', () {
+  test('pendaftaran format lama (tanpa akun perangkat) terbaca tanpa kredensial', () {
+    final old = '{"v":1,"device_id":"d-1","device_name":"Kasir 1","mode":"pos","outlet":${_jsonOutlet()}}';
+    final back = DeviceRegistration.decode(old)!;
+    expect(back.credentials, isNull);
+  });
+
+  test('respons register-device → kredensial; bentuk salah → null', () {
+    final c = DeviceCredentials.fromResponse({'device_id': 'd-1', 'email': 'a@devices.invalid', 'password': 'x'});
+    expect(c?.email, 'a@devices.invalid');
+    expect(DeviceCredentials.fromResponse({'email': 'a@devices.invalid'}), isNull);
+    expect(DeviceCredentials.fromResponse('teks'), isNull);
+  });
+
+  group('reasonForDeviceError (kode galat register-device → alasan)', () {
+    test('kode dari Edge Function', () {
+      expect(reasonForDeviceError(message: 'forbidden'), DeviceRegistrationFailureReason.forbidden);
+      expect(reasonForDeviceError(message: 'unauthorized'), DeviceRegistrationFailureReason.sessionExpired);
+      expect(reasonForDeviceError(message: 'device_revoked'), DeviceRegistrationFailureReason.deviceRevoked);
+      expect(reasonForDeviceError(message: 'register_failed'), DeviceRegistrationFailureReason.unknown);
+    });
+
     test('kuota & langganan dari trigger', () {
       expect(reasonForDeviceError(message: 'quota_exceeded:devices'),
           DeviceRegistrationFailureReason.quotaExceeded);
@@ -124,13 +152,39 @@ void main() {
     expect(device.mode, DeviceMode.pos);
     expect(h.store.saved?.outlet.id, 'o-dago');
     expect(h.auth.signedInEmail, isNull, reason: 'sesi owner tidak boleh tertinggal di perangkat kasir');
+    expect(h.deviceAuth.signedInEmail, startsWith('device-'), reason: 'tablet login sebagai akun perangkat');
+    expect(h.store.saved?.credentials, isNotNull, reason: 'akun perangkat tersimpan untuk login ulang');
     expect(find.text('Siapa yang bertugas?'), findsOneWidget);
+  });
+
+  testWidgets('sinyal putus saat login perangkat → tetap masuk login PIN', (tester) async {
+    useTablet(tester);
+    final h = _Harness()..deviceAuth.offline = true;
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    await loginAndPickOutlet(tester);
+    await tester.enterText(find.byKey(const Key('device-name')), 'Kasir Depan');
+    await tester.tap(find.byKey(const Key('register-device-submit')));
+    await tester.pumpAndSettle();
+    expect(h.store.saved?.credentials, isNotNull);
+    expect(find.text('Siapa yang bertugas?'), findsOneWidget);
+  });
+
+  testWidgets('pendaftaran lama tanpa akun perangkat → diminta daftar ulang lewat login owner', (tester) async {
+    useTablet(tester);
+    final h = _Harness();
+    const reg = DeviceRegistration(deviceId: 'd-1', deviceName: 'Kasir 1', mode: DeviceMode.pos, outlet: _dago);
+    await tester.pumpWidget(h.app(registration: reg));
+    await tester.pumpAndSettle();
+    expect(find.text('Siapa yang bertugas?'), findsNothing);
+    expect(find.byKey(const Key('owner-login-submit')), findsOneWidget);
   });
 
   testWidgets('buka ulang aplikasi → langsung login PIN Cabang terdaftar', (tester) async {
     useTablet(tester);
     final h = _Harness();
-    const reg = DeviceRegistration(deviceId: 'd-1', deviceName: 'Kasir 1', mode: DeviceMode.pos, outlet: _dago);
+    const reg = DeviceRegistration(
+        deviceId: 'd-1', deviceName: 'Kasir 1', mode: DeviceMode.pos, outlet: _dago, credentials: _creds);
     await tester.pumpWidget(h.app(registration: reg));
     await tester.pumpAndSettle();
     expect(find.text('Masuk sebagai Owner'), findsNothing);
@@ -179,3 +233,6 @@ void main() {
     expect(h.registry.devices, isEmpty);
   });
 }
+
+String _jsonOutlet() => '{"id":"o-dago","tenant_id":"t-a","name":"Warung A - Dago","tax_bps":1000,'
+    '"prices_include_tax":false,"service_charge_bps":500,"tax_on_service":true,"rounding_unit":100}';

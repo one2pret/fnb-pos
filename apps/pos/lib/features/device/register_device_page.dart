@@ -17,6 +17,10 @@ String registerDeviceMessage(RegisterDeviceState state) {
       return 'Langganan sedang dihentikan sementara. Perpanjang paket untuk menambah perangkat.';
     case DeviceRegistrationFailureReason.forbidden:
       return 'Akun Anda tidak punya izin mendaftarkan perangkat di Cabang ini (khusus owner/manager).';
+    case DeviceRegistrationFailureReason.sessionExpired:
+      return 'Sesi login Anda sudah habis. Keluar lalu login ulang sebagai owner/manager.';
+    case DeviceRegistrationFailureReason.deviceRevoked:
+      return 'Perangkat ini pernah dicabut. Tutup layar ini lalu daftarkan lagi sebagai perangkat baru.';
     case DeviceRegistrationFailureReason.network:
       return 'Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.';
     case DeviceRegistrationFailureReason.unknown:

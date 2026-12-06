@@ -4,6 +4,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fnb_pos/app/app.dart';
 import 'package:fnb_pos/app/sample_data.dart';
+import 'package:fnb_pos/features/device/device_auth.dart';
 import 'package:fnb_pos/features/device/device_registry.dart';
 import 'package:fnb_pos/features/device/device_store.dart';
 import 'package:fnb_pos/features/order/menu_repository.dart';
@@ -116,6 +117,7 @@ void main() {
         ]),
         devices: InMemoryDeviceRegistry(),
         deviceStore: InMemoryDeviceRegistrationStore(),
+        deviceAuth: InMemoryDeviceAuth(),
       ),
     ));
     await tester.pumpAndSettle();

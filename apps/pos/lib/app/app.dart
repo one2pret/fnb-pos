@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/device/device_auth.dart';
 import '../features/device/device_registration.dart';
 import '../features/device/device_registry.dart';
 import '../features/device/device_store.dart';
@@ -30,18 +31,22 @@ class ServerServices {
     required this.outlets,
     required this.devices,
     required this.deviceStore,
+    required this.deviceAuth,
   });
 
   final OwnerAuthRepository ownerAuth;
   final OutletRepository outlets;
   final DeviceRegistry devices;
   final DeviceRegistrationStore deviceStore;
+
+  /// Login sebagai akun perangkat setelah pendaftaran (ADR-0006).
+  final DeviceAuth deviceAuth;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
 ///
 /// Dengan [server]:
-/// - perangkat sudah terdaftar ([registration] terisi) → langsung login PIN Cabang itu;
+/// - perangkat sudah terdaftar ([registration] berisi akun perangkat) → langsung login PIN Cabang itu;
 /// - belum → login owner → pilih Cabang → daftarkan perangkat → login PIN.
 /// Tanpa [server]: mode demo, langsung login PIN dengan [outletName]/[outletPricing].
 class PosApp extends StatelessWidget {
@@ -75,7 +80,7 @@ class PosApp extends StatelessWidget {
     final Widget home;
     if (s == null) {
       home = _cashierFlow(outletName, outletPricing);
-    } else if (reg != null) {
+    } else if (reg != null && reg.credentials != null) {
       home = _registeredHome(reg);
     } else {
       home = _ownerLogin(s);
@@ -129,6 +134,14 @@ class PosApp extends StatelessWidget {
             await s.ownerAuth.signOut();
           } catch (_) {
             // Gagal logout (offline) tidak menghalangi; sesi kedaluwarsa sendiri.
+          }
+          // Login sebagai akun perangkat (hak setara kasir, hanya Cabang ini).
+          // Gagal (mis. sinyal putus) tidak menghalangi: dicoba lagi saat aplikasi dibuka.
+          final credentials = reg.credentials;
+          if (credentials != null) {
+            try {
+              await s.deviceAuth.ensureSignedIn(credentials);
+            } catch (_) {}
           }
           navigator.pushAndRemoveUntil(
             MaterialPageRoute<void>(builder: (_) => _registeredHome(reg)),
