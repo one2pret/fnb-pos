@@ -1,0 +1,46 @@
+# Sync Streams PowerSync — POS F&B (Issue #7, ADR-0006)
+#
+# Sumber kebenaran konfigurasi sinkron. Salin isi file ini ke dashboard PowerSync
+# (instance Development lalu Production) → Sync Streams → Deploy.
+#
+# Siapa yang menerima data: HANYA akun perangkat aktif (devices.auth_user_id = auth.user_id()
+# dan is_active). Owner/manager yang login di dashboard tidak menerima apa-apa dari stream ini.
+# Mencabut perangkat (is_active = false) menghentikan sinkron ke perangkat itu.
+#
+# Aturan baca di sini harus sejalan dengan RLS jalur perangkat
+# (supabase/migrations/20261205000001_device_accounts.sql). PowerSync membaca database
+# dengan powersync_role (BYPASSRLS), jadi stream inilah satu-satunya penyaring.
+#
+# Setiap baris yang disinkron wajib punya kolom `id`; tabel tanpa `id` diberi alias.
+
+config:
+  edition: 3
+
+streams:
+  # Menu tingkat tenant: sama untuk semua Cabang dalam tenant perangkat ini.
+  tenant_menu:
+    auto_subscribe: true
+    with:
+      my_tenant: SELECT tenant_id FROM devices WHERE auth_user_id = auth.user_id() AND is_active = true
+    queries:
+      - SELECT * FROM brands WHERE tenant_id IN my_tenant
+      - SELECT * FROM categories WHERE tenant_id IN my_tenant
+      - SELECT * FROM products WHERE tenant_id IN my_tenant
+      - SELECT * FROM product_variants WHERE tenant_id IN my_tenant
+      - SELECT * FROM modifier_groups WHERE tenant_id IN my_tenant
+      - SELECT * FROM modifiers WHERE tenant_id IN my_tenant
+      - SELECT product_id || '.' || modifier_group_id AS id, tenant_id, product_id, modifier_group_id, sort_order FROM product_modifier_groups WHERE tenant_id IN my_tenant
+      - SELECT tenant_id AS id, tenant_id, features, updated_at FROM tenant_settings WHERE tenant_id IN my_tenant
+
+  # Data Cabang perangkat ini saja: pengaturan Cabang, harga Cabang, staf + pin_hash.
+  outlet_data:
+    auto_subscribe: true
+    with:
+      my_outlet: SELECT outlet_id FROM devices WHERE auth_user_id = auth.user_id() AND is_active = true
+    queries:
+      - SELECT * FROM outlets WHERE id IN my_outlet
+      - SELECT * FROM outlet_prices WHERE outlet_id IN my_outlet
+      # Staf Cabang (kasir/manager/dapur) untuk login PIN offline. Owner (outlet_id null) tidak ikut.
+      - SELECT id, tenant_id, user_id, outlet_id, role, is_active, pin_hash, updated_at FROM memberships WHERE outlet_id IN my_outlet AND is_active = true
+      # Nama staf untuk layar "Siapa yang bertugas?". Tanpa nomor HP.
+      - SELECT user_id AS id, full_name, updated_at FROM profiles WHERE user_id IN (SELECT user_id FROM memberships WHERE outlet_id IN my_outlet AND is_active = true)
