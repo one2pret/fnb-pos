@@ -37,7 +37,7 @@ docs/                 Spesifikasi, ADR, dokumen agent
 
 - Flutter 3.47+ (target Android 16 / API 36), state management **BLoC** (`flutter_bloc`).
 - Widget Material diimpor dari paket **`material_ui`** (`import 'package:material_ui/material_ui.dart';`), bukan `package:flutter/material.dart` yang sudah deprecated sejak Flutter 3.47.
-- Database lokal: SQLite via PowerSync SDK (`powersync_sqlcipher` untuk enkripsi).
+- Database lokal: SQLite via PowerSync SDK `powersync` 2.x dengan enkripsi bawaan (`EncryptionOptions`, SQLite3MultipleCiphers; `hooks.user_defines.sqlite3.source: sqlite3mc` di pubspec). `powersync_sqlcipher` sudah discontinued — jangan dipakai. Web: `dart run powersync:setup_web --encryption`.
 - Backend: Supabase (Postgres + RLS + Auth + Edge Functions TypeScript), region Singapura.
 - Lint: `package:lints/recommended.yaml` (core), `flutter_lints` (apps).
 
