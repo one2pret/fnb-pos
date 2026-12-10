@@ -47,10 +47,13 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # URL instance PowerSync (bukan rahasia). Kosong → menu contoh.
+          POWERSYNC_URL: ${{ secrets.POWERSYNC_URL }}
         run: |
           flutter build apk --debug \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define=POWERSYNC_URL="$POWERSYNC_URL"
       - name: Cek targetSdk APK
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)

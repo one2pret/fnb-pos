@@ -49,16 +49,23 @@ jobs:
           fi
       - run: flutter pub get
         working-directory: apps/pos
+      # Worker + sqlite3mc.wasm (SQLite terenkripsi) untuk PowerSync di browser.
+      - name: Aset web PowerSync
+        working-directory: apps/pos
+        run: dart run powersync:setup_web --encryption
       - name: Build web (terhubung ke Supabase staging bila secret ada)
         working-directory: apps/pos
         env:
           # Hanya URL + publishable key (boleh ada di aplikasi, dibatasi RLS). Secret key tidak pernah dipakai di sini.
           SUPABASE_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          # URL instance PowerSync (bukan rahasia). Kosong → menu contoh.
+          POWERSYNC_URL: ${{ secrets.POWERSYNC_URL }}
         run: |
           flutter build web --release \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define=POWERSYNC_URL="$POWERSYNC_URL"
 
       - name: Cek secret Cloudflare
         id: cf

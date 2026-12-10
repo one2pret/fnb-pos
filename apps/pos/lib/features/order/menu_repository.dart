@@ -84,9 +84,12 @@ class Menu {
   final List<MenuItem> items;
 }
 
-/// Sumber menu. Implementasi nyata membaca SQLite lokal (PowerSync) — tiket #7.
+/// Sumber menu. Implementasi nyata membaca SQLite lokal hasil sinkron PowerSync (lib/sync/).
 abstract interface class MenuRepository {
   Future<Menu> menuForThisOutlet();
+
+  /// Menu terkini, lalu versi baru setiap kali data tersinkron berubah (mis. harga diubah owner).
+  Stream<Menu> watchMenu();
 }
 
 /// Menu contoh untuk pengembangan dan tes. Bukan untuk produksi.
@@ -97,4 +100,7 @@ class InMemoryMenuRepository implements MenuRepository {
 
   @override
   Future<Menu> menuForThisOutlet() async => menu;
+
+  @override
+  Stream<Menu> watchMenu() => Stream.value(menu);
 }

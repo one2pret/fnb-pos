@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,7 @@ import 'menu_repository.dart';
 import 'modifier_dialog.dart';
 
 import '../../app/layout.dart';
+import '../../sync/sync_state.dart';
 import '../payment/cash_payment_page.dart';
 
 /// Layar 2 di mockup "Alur Kasir": kategori, grid menu, dan keranjang dengan total.
@@ -16,18 +19,22 @@ class OrderPage extends StatefulWidget {
     required this.outletName,
     required this.cashierName,
     required this.menuRepository,
+    this.syncStatus,
   });
 
   final String outletName;
   final String cashierName;
   final MenuRepository menuRepository;
 
+  /// Penanda "terakhir sinkron". null = mode demo (tanpa sinkron), penanda tidak tampil.
+  final Stream<SyncSnapshot>? syncStatus;
+
   @override
   State<OrderPage> createState() => _OrderPageState();
 }
 
 class _OrderPageState extends State<OrderPage> {
-  late final Future<Menu> _menu = widget.menuRepository.menuForThisOutlet();
+  late final Stream<Menu> _menu = widget.menuRepository.watchMenu();
   String? _categoryId;
 
   @override
@@ -37,7 +44,14 @@ class _OrderPageState extends State<OrderPage> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: theme.colorScheme.surface,
-        title: Text(widget.outletName, overflow: TextOverflow.ellipsis),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(widget.outletName, overflow: TextOverflow.ellipsis),
+            if (widget.syncStatus case final status?) SyncIndicator(status: status),
+          ],
+        ),
         actions: [
           Padding(
             padding: EdgeInsets.only(right: compact ? 12 : 24),
@@ -50,11 +64,37 @@ class _OrderPageState extends State<OrderPage> {
           ),
         ],
       ),
-      body: FutureBuilder<Menu>(
-        future: _menu,
+      body: StreamBuilder<Menu>(
+        stream: _menu,
         builder: (context, snapshot) {
           final menu = snapshot.data;
+          if (menu == null && snapshot.hasError) {
+            return const Center(
+              key: Key('menu-error'),
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Menu tidak bisa dibuka dari penyimpanan perangkat. Tutup lalu buka lagi aplikasi; '
+                  'bila tetap gagal, hubungi admin.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
           if (menu == null) return const Center(child: CircularProgressIndicator());
+          if (menu.items.isEmpty) {
+            return const Center(
+              key: Key('menu-empty'),
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Menu belum ada di perangkat ini. Pastikan internet menyala sekali '
+                  'supaya menu tersinkron, atau minta owner menambah produk.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            );
+          }
           final categoryId = _categoryId ?? (menu.categories.isEmpty ? null : menu.categories.first.id);
           final items = menu.items.where((i) => i.categoryId == categoryId).toList();
           void selectCategory(String id) => setState(() => _categoryId = id);
@@ -458,6 +498,58 @@ class _TotalRow extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [Text(label), Text(formatRupiah(amount), key: Key('total-$label'))],
       ),
+    );
+  }
+}
+
+
+/// Teks kecil di bawah nama Cabang: "Tersinkron 2 menit lalu" / "Offline · terakhir sinkron …".
+class SyncIndicator extends StatefulWidget {
+  const SyncIndicator({super.key, required this.status, this.clock = DateTime.now});
+
+  final Stream<SyncSnapshot> status;
+  final DateTime Function() clock;
+
+  @override
+  State<SyncIndicator> createState() => _SyncIndicatorState();
+}
+
+class _SyncIndicatorState extends State<SyncIndicator> {
+  late final Stream<SyncSnapshot> _status = widget.status;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // Perbarui "x menit lalu" walau tidak ada kejadian sinkron baru.
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return StreamBuilder<SyncSnapshot>(
+      stream: _status,
+      builder: (context, snapshot) {
+        final s = snapshot.data;
+        if (s == null) return const SizedBox.shrink();
+        return Text(
+          syncLabel(s, widget.clock()),
+          key: const Key('sync-indicator'),
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: s.connected ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error,
+          ),
+        );
+      },
     );
   }
 }

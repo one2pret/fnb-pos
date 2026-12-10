@@ -1,0 +1,126 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:powersync/powersync.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../app/uuid.dart';
+import '../features/order/menu_repository.dart';
+import 'menu_assembler.dart';
+import 'sync_session.dart';
+import 'sync_schema.dart';
+import 'sync_state.dart';
+
+/// Kredensial PowerSync = token sesi Supabase milik AKUN PERANGKAT (ADR-0006).
+/// Sync Streams menyaring data berdasarkan akun ini. Tidak ada kunci rahasia di aplikasi.
+class SupabasePowerSyncConnector extends PowerSyncBackendConnector {
+  SupabasePowerSyncConnector(this._client, this._endpoint);
+
+  final SupabaseClient _client;
+  final String _endpoint;
+
+  @override
+  Future<PowerSyncCredentials?> fetchCredentials() async {
+    var session = _client.auth.currentSession;
+    if (session == null) return null;
+    if (session.isExpired) {
+      session = (await _client.auth.refreshSession()).session;
+      if (session == null) return null;
+    }
+    return PowerSyncCredentials(
+      endpoint: _endpoint,
+      token: session.accessToken,
+      userId: session.user.id,
+      expiresAt: session.expiresAt == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(session.expiresAt! * 1000),
+    );
+  }
+
+  @override
+  void invalidateCredentials() {
+    unawaited(_client.auth.refreshSession().then((_) {}, onError: (_) {}));
+  }
+
+  /// Belum ada data yang ditulis ke tabel tersinkron dari perangkat (order masuk di tiket berikutnya).
+  /// Antrean yang tidak dikenal ditandai selesai supaya sinkron tidak macet.
+  @override
+  Future<void> uploadData(PowerSyncDatabase database) async {
+    final tx = await database.getNextCrudTransaction();
+    if (tx == null) return;
+    await tx.complete();
+  }
+}
+
+/// Database lokal terenkripsi + sambungan sinkron untuk perangkat terdaftar.
+class PowerSyncSync {
+  PowerSyncSync._(this.db);
+
+  final PowerSyncDatabase db;
+
+  static const _keyName = 'fnb_pos.local_db_key.v1';
+
+  /// Membuka database lokal (kunci enkripsi acak, disimpan di secure storage) dan mulai sinkron.
+  /// Membuka database tidak butuh internet; sinkron berjalan sendiri saat sinyal ada.
+  static Future<PowerSyncSync> open({
+    required SupabaseClient client,
+    required String endpoint,
+    FlutterSecureStorage storage = const FlutterSecureStorage(),
+  }) async {
+    var key = await storage.read(key: _keyName);
+    if (key == null || key.isEmpty) {
+      key = '${newUuidV4()}${newUuidV4()}';
+      await storage.write(key: _keyName, value: key);
+    }
+    // Web: nama database di penyimpanan browser; Android: file di folder privat aplikasi.
+    final path = kIsWeb ? 'fnb_pos.db' : '${(await getApplicationSupportDirectory()).path}/fnb_pos.db';
+    final db = PowerSyncDatabase(
+      schema: syncSchema,
+      path: path,
+      encryption: EncryptionOptions(key: key),
+    );
+    await db.initialize();
+    unawaited(db.connect(connector: SupabasePowerSyncConnector(client, endpoint)));
+    return PowerSyncSync._(db);
+  }
+
+  MenuRepository get menu => PowerSyncMenuRepository(db);
+
+  SyncSession get session => SyncSession(menu: menu, status: status);
+
+  Stream<SyncSnapshot> get status async* {
+    SyncSnapshot snap(SyncStatus s) =>
+        SyncSnapshot(connected: s.connected, lastSyncedAt: s.lastSyncedAt);
+    yield snap(db.currentStatus);
+    yield* db.statusStream.map(snap);
+  }
+}
+
+/// Menu dari SQLite lokal; ikut berubah setiap ada data baru masuk dari sinkron.
+class PowerSyncMenuRepository implements MenuRepository {
+  PowerSyncMenuRepository(this._db);
+
+  final PowerSyncDatabase _db;
+
+  Future<Menu> _load() async {
+    Future<List<Map<String, Object?>>> all(String table) async =>
+        [for (final row in await _db.getAll('SELECT * FROM $table')) Map<String, Object?>.from(row)];
+    return assembleMenu(MenuRows(
+      categories: await all('categories'),
+      products: await all('products'),
+      outletPrices: await all('outlet_prices'),
+      modifierGroups: await all('modifier_groups'),
+      modifiers: await all('modifiers'),
+      productModifierGroups: await all('product_modifier_groups'),
+    ));
+  }
+
+  @override
+  Future<Menu> menuForThisOutlet() => _load();
+
+  @override
+  Stream<Menu> watchMenu() =>
+      _db.onChange(menuTables, triggerImmediately: true).asyncMap((_) => _load());
+}

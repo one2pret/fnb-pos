@@ -3,6 +3,8 @@ import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/device/device_auth.dart';
+import '../sync/sync_session.dart';
+import '../sync/sync_state.dart';
 import '../features/device/device_registration.dart';
 import '../features/device/device_registry.dart';
 import '../features/device/device_store.dart';
@@ -32,6 +34,7 @@ class ServerServices {
     required this.devices,
     required this.deviceStore,
     required this.deviceAuth,
+    this.openSync,
   });
 
   final OwnerAuthRepository ownerAuth;
@@ -41,6 +44,10 @@ class ServerServices {
 
   /// Login sebagai akun perangkat setelah pendaftaran (ADR-0006).
   final DeviceAuth deviceAuth;
+
+  /// Membuka database lokal + sinkron PowerSync untuk perangkat terdaftar. Dipanggil setelah
+  /// tablet login sebagai akun perangkat. null = belum dikonfigurasi → menu contoh.
+  final Future<SyncSession> Function()? openSync;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -81,7 +88,7 @@ class PosApp extends StatelessWidget {
     if (s == null) {
       home = _cashierFlow(outletName, outletPricing);
     } else if (reg != null && reg.credentials != null) {
-      home = _registeredHome(reg);
+      home = _registeredHome(reg, s);
     } else {
       home = _ownerLogin(s);
     }
@@ -144,7 +151,7 @@ class PosApp extends StatelessWidget {
             } catch (_) {}
           }
           navigator.pushAndRemoveUntil(
-            MaterialPageRoute<void>(builder: (_) => _registeredHome(reg)),
+            MaterialPageRoute<void>(builder: (_) => _registeredHome(reg, s)),
             (_) => false,
           );
         },
@@ -152,16 +159,28 @@ class PosApp extends StatelessWidget {
     );
   }
 
-  Widget _registeredHome(DeviceRegistration reg) {
+  Widget _registeredHome(DeviceRegistration reg, ServerServices s) {
+    final open = s.openSync;
+    final session = open?.call();
     return switch (reg.mode) {
-      DeviceMode.pos => _cashierFlow(reg.outlet.name, reg.outlet.pricing),
+      DeviceMode.pos => _cashierFlow(
+          reg.outlet.name,
+          reg.outlet.pricing,
+          menu: session == null ? null : LazyMenuRepository(session.then((x) => x.menu)),
+          syncStatus: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.status),
+        ),
       DeviceMode.kds => KdsPlaceholderPage(outletName: reg.outlet.name, deviceName: reg.deviceName),
     };
   }
 
   /// Login PIN kasir lalu layar order untuk satu Cabang.
   /// Kasir dan menu masih data contoh sampai sinkronisasi offline (#7, #8) selesai.
-  Widget _cashierFlow(String name, OutletPricing pricing) {
+  Widget _cashierFlow(
+    String name,
+    OutletPricing pricing, {
+    MenuRepository? menu,
+    Stream<SyncSnapshot> Function()? syncStatus,
+  }) {
     return BlocProvider(
       create: (_) => PinLoginCubit(directory: cashierDirectory, verifier: pinVerifier)..load(),
       child: PinLoginPage(
@@ -172,7 +191,8 @@ class PosApp extends StatelessWidget {
               child: OrderPage(
                 outletName: name,
                 cashierName: cashier.name,
-                menuRepository: menuRepository,
+                menuRepository: menu ?? menuRepository,
+                syncStatus: syncStatus?.call(),
               ),
             ),
           ),
