@@ -69,14 +69,27 @@ class _OrderPageState extends State<OrderPage> {
         builder: (context, snapshot) {
           final menu = snapshot.data;
           if (menu == null && snapshot.hasError) {
-            return const Center(
-              key: Key('menu-error'),
+            return Center(
+              key: const Key('menu-error'),
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Menu tidak bisa dibuka dari penyimpanan perangkat. Tutup lalu buka lagi aplikasi; '
-                  'bila tetap gagal, hubungi admin.',
-                  textAlign: TextAlign.center,
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Menu tidak bisa dibuka dari penyimpanan perangkat. Tutup lalu buka lagi aplikasi; '
+                      'bila tetap gagal, hubungi admin.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    // Detail teknis untuk admin/developer (bisa disalin dari layar).
+                    SelectableText(
+                      'Detail: ${snapshot.error}',
+                      key: const Key('menu-error-detail'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                 ),
               ),
             );
