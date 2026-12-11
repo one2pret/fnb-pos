@@ -52,7 +52,12 @@ jobs:
       # Worker + sqlite3mc.wasm (SQLite terenkripsi) untuk PowerSync di browser.
       - name: Aset web PowerSync
         working-directory: apps/pos
-        run: dart run powersync:setup_web --encryption
+        # PowerSync memuat `sqlite3.wasm`; versi terenkripsi diunduh sebagai `sqlite3mc.wasm`,
+        # jadi harus diganti namanya (lihat dokumentasi EncryptionOptions di paket powersync).
+        run: |
+          dart run powersync:setup_web --encryption
+          mv web/sqlite3mc.wasm web/sqlite3.wasm
+          ls -la web/sqlite3.wasm web/powersync_db.worker.js
       - name: Build web (terhubung ke Supabase staging bila secret ada)
         working-directory: apps/pos
         env:
