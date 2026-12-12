@@ -79,6 +79,25 @@ class _CashierList extends StatelessWidget {
         const SizedBox(height: 8),
         Text('Pilih nama Anda, lalu masukkan PIN 4 digit.', style: theme.textTheme.bodyLarge),
         SizedBox(height: compact ? 16 : 24),
+        if (state.cashiers.isEmpty && state.status != PinLoginStatus.loading)
+          Column(
+            key: const Key('no-staff'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Belum ada staf ber-PIN di Cabang ini. Pastikan internet menyala supaya data staf '
+                'tersinkron, atau minta owner mengatur PIN staf (Login owner → Pilih Cabang → Atur PIN staf).',
+                style: theme.textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                key: const Key('reload-staff'),
+                onPressed: () => context.read<PinLoginCubit>().load(),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Muat ulang'),
+              ),
+            ],
+          ),
         Wrap(
           spacing: compact ? 8 : 16,
           runSpacing: compact ? 8 : 16,

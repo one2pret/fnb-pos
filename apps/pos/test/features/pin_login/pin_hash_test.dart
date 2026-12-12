@@ -53,4 +53,15 @@ void main() {
       expect(await verifier.verify('tidak-ada', '1234'), isFalse);
     });
   });
+
+  group('kontrak dengan Edge Function set-pin', () {
+    // Dibuat oleh supabase/functions/set-pin (hash-wasm) dengan salt 01..10, dicek silang argon2-cffi.
+    const fromServer =
+        r'argon2id$m=19456,t=2,p=1$AQIDBAUGBwgJCgsMDQ4PEA==$nktjF+E2PWwprhl6qG9dnTeIj0c3WSWS/aEyH3DBrgM=';
+
+    test('tablet memverifikasi hash buatan server', () async {
+      expect(await verifyPinHash('1234', fromServer), isTrue);
+      expect(await verifyPinHash('1235', fromServer), isFalse);
+    });
+  });
 }

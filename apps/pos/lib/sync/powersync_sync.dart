@@ -10,6 +10,7 @@ import '../app/uuid.dart';
 import '../features/order/menu_repository.dart';
 import 'menu_assembler.dart';
 import 'sync_session.dart';
+import 'synced_staff.dart';
 import 'sync_schema.dart';
 import 'sync_state.dart';
 
@@ -88,7 +89,12 @@ class PowerSyncSync {
 
   MenuRepository get menu => PowerSyncMenuRepository(db);
 
-  SyncSession get session => SyncSession(menu: menu, status: status);
+  SyncSession get session => SyncSession(
+        menu: menu,
+        status: status,
+        cashiers: SyncedCashierDirectory(db),
+        pins: SyncedPinVerifier(db),
+      );
 
   Stream<SyncSnapshot> get status async* {
     SyncSnapshot snap(SyncStatus s) =>

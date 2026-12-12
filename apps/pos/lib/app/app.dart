@@ -3,6 +3,9 @@ import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/device/device_auth.dart';
+import '../features/staff_pin/staff_pin_cubit.dart';
+import '../features/staff_pin/staff_pin_page.dart';
+import '../features/staff_pin/staff_repository.dart';
 import '../sync/sync_session.dart';
 import '../sync/sync_state.dart';
 import '../features/device/device_registration.dart';
@@ -35,6 +38,7 @@ class ServerServices {
     required this.deviceStore,
     required this.deviceAuth,
     this.openSync,
+    this.staff,
   });
 
   final OwnerAuthRepository ownerAuth;
@@ -48,6 +52,9 @@ class ServerServices {
   /// Membuka database lokal + sinkron PowerSync untuk perangkat terdaftar. Dipanggil setelah
   /// tablet login sebagai akun perangkat. null = belum dikonfigurasi → menu contoh.
   final Future<SyncSession> Function()? openSync;
+
+  /// Mengatur PIN staf (owner/manager, butuh internet). null = tombol tidak tampil.
+  final StaffRepository? staff;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -118,6 +125,16 @@ class PosApp extends StatelessWidget {
         onSelected: (context, outlet) => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => _registerDevice(s, outlet)),
         ),
+        onManagePins: s.staff == null
+            ? null
+            : (context, outlet) => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => BlocProvider(
+                      create: (_) => StaffPinCubit(repository: s.staff!, outlet: outlet)..load(),
+                      child: const StaffPinPage(),
+                    ),
+                  ),
+                ),
         onSignOut: (context) async {
           final navigator = Navigator.of(context);
           await s.ownerAuth.signOut();
@@ -167,6 +184,8 @@ class PosApp extends StatelessWidget {
           reg.outlet.name,
           reg.outlet.pricing,
           menu: session == null ? null : LazyMenuRepository(session.then((x) => x.menu)),
+          cashiers: session == null ? null : LazyCashierDirectory(session.then((x) => x.cashiers)),
+          pins: session == null ? null : LazyPinVerifier(session.then((x) => x.pins)),
           syncStatus: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.status),
         ),
       DeviceMode.kds => KdsPlaceholderPage(outletName: reg.outlet.name, deviceName: reg.deviceName),
@@ -174,15 +193,17 @@ class PosApp extends StatelessWidget {
   }
 
   /// Login PIN kasir lalu layar order untuk satu Cabang.
-  /// Kasir dan menu masih data contoh sampai sinkronisasi offline (#7, #8) selesai.
+  /// Perangkat terdaftar + sinkron: staf, PIN, dan menu dari database lokal. Selain itu data contoh.
   Widget _cashierFlow(
     String name,
     OutletPricing pricing, {
     MenuRepository? menu,
+    CashierDirectory? cashiers,
+    PinVerifier? pins,
     Stream<SyncSnapshot> Function()? syncStatus,
   }) {
     return BlocProvider(
-      create: (_) => PinLoginCubit(directory: cashierDirectory, verifier: pinVerifier)..load(),
+      create: (_) => PinLoginCubit(directory: cashiers ?? cashierDirectory, verifier: pins ?? pinVerifier)..load(),
       child: PinLoginPage(
         onLoggedIn: (context, cashier) => Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(

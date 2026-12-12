@@ -7,9 +7,12 @@ import 'outlet_repository.dart';
 
 /// Daftar Cabang milik tenant owner yang login.
 class OutletListPage extends StatelessWidget {
-  const OutletListPage({super.key, required this.onSelected, required this.onSignOut});
+  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins});
 
   final void Function(BuildContext context, Outlet outlet) onSelected;
+
+  /// Buka layar atur PIN staf Cabang. null = tombol tidak tampil.
+  final void Function(BuildContext context, Outlet outlet)? onManagePins;
   final void Function(BuildContext context) onSignOut;
 
   @override
@@ -56,7 +59,19 @@ class OutletListPage extends StatelessWidget {
                       leading: const Icon(Icons.storefront),
                       title: Text(outlet.name),
                       subtitle: Text(outletPricingSummary(outlet.pricing)),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (onManagePins case final manage?)
+                            IconButton(
+                              key: Key('manage-pins-${outlet.id}'),
+                              tooltip: 'Atur PIN staf',
+                              icon: const Icon(Icons.password),
+                              onPressed: () => manage(context, outlet),
+                            ),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
                       onTap: () => onSelected(context, outlet),
                     ),
                   );

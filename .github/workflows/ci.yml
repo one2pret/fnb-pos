@@ -77,5 +77,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Tes logika register-device
-        run: node --test --experimental-strip-types supabase/functions/register-device/logic.test.ts
+      - name: Pasang hash-wasm (Argon2id, sama dengan Edge Function)
+        run: npm install --no-save --prefix supabase/functions hash-wasm@4
+      - name: Tes logika Edge Functions
+        run: |
+          node --test --experimental-strip-types \
+            supabase/functions/register-device/logic.test.ts \
+            supabase/functions/set-pin/logic.test.ts
