@@ -64,6 +64,10 @@ void main() {
         opened++;
         return SyncSession(
           menu: synced,
+          cashiers: const InMemoryCashierDirectory([
+            Cashier(userId: 'u-asli', name: 'Budi Asli', roleLabel: 'Kasir'),
+          ]),
+          pins: const InMemoryPinVerifier({'u-asli': '4821'}),
           status: (() async* {
             yield SyncSnapshot(connected: true, lastSyncedAt: DateTime.now());
             yield* status.stream;
@@ -89,9 +93,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('cashier-demo-rina')));
+    // Staf dari data tersinkron, bukan data contoh.
+    expect(find.text('Rina'), findsNothing);
+    await tester.tap(find.byKey(const Key('cashier-u-asli')));
     await tester.pumpAndSettle();
-    for (final d in '1234'.split('')) {
+    for (final d in '4821'.split('')) {
       await tester.tap(find.byKey(Key('pin-key-$d')));
       await tester.pumpAndSettle();
     }

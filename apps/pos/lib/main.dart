@@ -12,6 +12,7 @@ import 'features/order/menu_repository.dart';
 import 'features/outlets/supabase_outlet_repository.dart';
 import 'features/owner_login/supabase_owner_auth_repository.dart';
 import 'features/pin_login/pin_login_repository.dart';
+import 'features/staff_pin/staff_repository.dart';
 import 'sync/powersync_sync.dart';
 import 'sync/sync_session.dart';
 
@@ -19,7 +20,7 @@ import 'sync/sync_session.dart';
 /// belum terdaftar → login owner → pilih Cabang → daftarkan perangkat.
 /// Tanpa itu: mode demo langsung ke login PIN dengan data contoh (lib/app/sample_data.dart).
 /// Dengan --dart-define POWERSYNC_URL: menu perangkat terdaftar dibaca dari database lokal tersinkron.
-/// Kasir dan PIN masih data contoh sampai #8.
+/// Staf dan PIN juga dari database lokal (#8).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final config = SupabaseConfig.fromEnvironment();
@@ -38,6 +39,7 @@ Future<void> main() async {
       devices: SupabaseDeviceRegistry(client),
       deviceStore: store,
       deviceAuth: SupabaseDeviceAuth(client),
+      staff: SupabaseStaffRepository(client),
       // Dibuka sekali per jalannya aplikasi; tanpa POWERSYNC_URL → menu contoh.
       openSync: powerSyncUrl.isEmpty
           ? null
