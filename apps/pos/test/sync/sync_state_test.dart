@@ -16,6 +16,13 @@ void main() {
         'Tersinkron 5 menit lalu');
   });
 
+  test('transaksi yang belum terkirim disebutkan', () {
+    expect(
+      syncLabel(SyncSnapshot(connected: false, lastSyncedAt: now.subtract(const Duration(minutes: 5)), hasPendingUploads: true), now),
+      'Offline · terakhir sinkron 5 menit lalu · ada transaksi belum terkirim',
+    );
+  });
+
   test('offline: tampil jam terakhir sinkron hari ini, atau hari lalu', () {
     expect(syncLabel(SyncSnapshot(connected: false, lastSyncedAt: DateTime(2026, 12, 8, 9, 5)), now),
         'Offline · terakhir sinkron pukul 09.05');

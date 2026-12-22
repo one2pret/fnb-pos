@@ -1,13 +1,21 @@
 /// Keadaan sinkron yang ditampilkan ke kasir ("terakhir sinkron").
 class SyncSnapshot {
-  const SyncSnapshot({required this.connected, this.lastSyncedAt});
+  const SyncSnapshot({required this.connected, this.lastSyncedAt, this.hasPendingUploads = false});
 
   final bool connected;
   final DateTime? lastSyncedAt;
+
+  /// Ada transaksi di perangkat yang belum diterima server.
+  final bool hasPendingUploads;
 }
 
 /// Teks penanda sinkron di layar order. [now] disuntikkan supaya bisa dites.
 String syncLabel(SyncSnapshot s, DateTime now) {
+  final base = _syncBase(s, now);
+  return s.hasPendingUploads ? '$base · ada transaksi belum terkirim' : base;
+}
+
+String _syncBase(SyncSnapshot s, DateTime now) {
   final last = s.lastSyncedAt;
   if (last == null) {
     return s.connected ? 'Menyinkronkan menu…' : 'Offline · menu belum pernah tersinkron';

@@ -110,6 +110,32 @@ select pg_temp.ok('perangkat membuka shift di Cabangnya (cashier_id = kasir PIN)
 select pg_temp.expect_count('created_by shift = akun perangkat',
   $q$select 1 from public.shifts where created_by = '66666666-0000-0000-0000-000000000001'$q$, 1);
 
+-- Alur kirim order lunas dari tablet, persis kolom & urutan yang dikirim aplikasi
+-- (apps/pos: order_rows.dart, crud_uploader.dart). ON CONFLICT DO NOTHING = upsert ignoreDuplicates.
+insert into public.orders (id, tenant_id, outlet_id, shift_id, device_id, receipt_no, order_type, status,
+    tax_bps, prices_include_tax, service_charge_bps, tax_on_service, rounding_unit, subtotal, order_discount,
+    discounted_subtotal, service_charge, tax_base, tax, total_before_rounding, rounding, grand_total) values
+  ('eeeeeeee-0000-0000-0007-000000000001', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+   'eeeeeeee-0000-0000-0006-000000000001', 'eeeeeeee-0000-0000-0005-000000000001', 'EEEEEE-20261222-0001', 'takeaway', 'open',
+   1000, false, 0, true, 0, 27000, 0, 27000, 0, 27000, 2700, 29700, 0, 29700)
+  on conflict (id) do nothing;
+insert into public.order_lines (id, tenant_id, outlet_id, order_id, product_id, name, unit_price, qty, gross,
+    line_discount, order_discount_share) values
+  ('eeeeeeee-0000-0000-0008-000000000001', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+   'eeeeeeee-0000-0000-0007-000000000001', 'eeeeeeee-0000-0000-0003-000000000001', 'Nasi Goreng', 27000, 1, 27000, 0, 0)
+  on conflict (id) do nothing;
+insert into public.payments (id, tenant_id, outlet_id, order_id, shift_id, method, status, amount, tendered, change_due) values
+  ('eeeeeeee-0000-0000-0009-000000000001', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+   'eeeeeeee-0000-0000-0007-000000000001', 'eeeeeeee-0000-0000-0006-000000000001', 'cash', 'succeeded', 29700, 50000, 20300)
+  on conflict (id) do nothing;
+update public.orders set status = 'paid', paid_at = now() where id = 'eeeeeeee-0000-0000-0007-000000000001';
+select pg_temp.expect_count('perangkat mengirim order tunai sampai lunas',
+  $q$select 1 from public.orders where status = 'paid' and created_by = '66666666-0000-0000-0000-000000000001'$q$, 1);
+select pg_temp.expect_fail('pembayaran susulan ke order lunas ditolak (tidak bisa dobel)',
+  $q$insert into public.payments (tenant_id, outlet_id, order_id, shift_id, method, status, amount, tendered, change_due) values
+     ('eeeeeeee-0000-0000-0000-000000000001','eeeeeeee-0000-0000-0001-000000000001','eeeeeeee-0000-0000-0007-000000000001',
+      'eeeeeeee-0000-0000-0006-000000000001','cash','succeeded',29700,29700,0)$q$, 'order_not_open');
+
 select pg_temp.expect_fail('perangkat tidak bisa menulis shift di Cabang lain',
   $q$insert into public.shifts (tenant_id, outlet_id, device_id, cashier_id, opening_cash) values
      ('eeeeeeee-0000-0000-0000-000000000001','eeeeeeee-0000-0000-0001-000000000002',

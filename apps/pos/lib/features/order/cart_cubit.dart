@@ -52,6 +52,10 @@ class CartCubit extends Cubit<CartState> {
         ));
 
   final OutletPricing _pricing;
+
+  /// Pengaturan hitung yang dipakai; disalin ke Order saat disimpan.
+  OutletPricing get pricing => _pricing;
+
   final OrderCalculator _calculator;
 
   /// Menambah satu unit. Melempar [ArgumentError] bila [modifiers] tidak memenuhi
