@@ -41,7 +41,7 @@ Future<InMemoryStaffRepository> openStaffPins(WidgetTester tester, {StaffPinFail
   await tester.enterText(find.byKey(const Key('owner-password')), 'rahasia123');
   await tester.tap(find.byKey(const Key('owner-login-submit')));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('manage-pins-o-1')));
+  await tester.tap(find.text('PIN staf'));
   await tester.pumpAndSettle();
   return staff;
 }

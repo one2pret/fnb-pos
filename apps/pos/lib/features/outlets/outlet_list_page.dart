@@ -63,11 +63,11 @@ class OutletListPage extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (onManagePins case final manage?)
-                            IconButton(
+                            // Berlabel teks: ikon saja tidak dikenali saat UAT.
+                            OutlinedButton(
                               key: Key('manage-pins-${outlet.id}'),
-                              tooltip: 'Atur PIN staf',
-                              icon: const Icon(Icons.password),
                               onPressed: () => manage(context, outlet),
+                              child: const Text('PIN staf'),
                             ),
                           const Icon(Icons.chevron_right),
                         ],
