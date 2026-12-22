@@ -37,7 +37,10 @@ class SyncedCashierDirectory implements CashierDirectory {
   final PowerSyncDatabase _db;
 
   @override
-  Future<List<Cashier>> cashiersForThisDevice() async {
+  Stream<List<Cashier>> watchCashiers() =>
+      _db.onChange(const ['memberships', 'profiles'], triggerImmediately: true).asyncMap((_) => _load());
+
+  Future<List<Cashier>> _load() async {
     final memberships = await _db.getAll('SELECT user_id, role, is_active, pin_hash FROM memberships');
     final profiles = await _db.getAll('SELECT id, full_name FROM profiles');
     return cashiersFromRows(

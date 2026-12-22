@@ -85,8 +85,9 @@ class _CashierList extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Belum ada staf ber-PIN di Cabang ini. Pastikan internet menyala supaya data staf '
-                'tersinkron, atau minta owner mengatur PIN staf (Login owner → Pilih Cabang → Atur PIN staf).',
+                'Belum ada staf ber-PIN di perangkat ini. Bila perangkat baru didaftarkan, tunggu sebentar '
+                'dengan internet menyala: nama staf muncul sendiri. Bila tetap kosong, minta owner mengatur '
+                'PIN lewat tombol "PIN staf" di layar Pilih Cabang.',
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 12),
