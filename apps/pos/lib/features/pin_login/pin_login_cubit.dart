@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'pin_login_repository.dart';
@@ -80,9 +82,58 @@ class PinLoginCubit extends Cubit<PinLoginState> {
     return until != null && _now().isBefore(until);
   }
 
-  Future<void> load() async {
-    final cashiers = await _directory.cashiersForThisDevice();
-    emit(state.copyWith(cashiers: cashiers, status: PinLoginStatus.choosing));
+  StreamSubscription<List<Cashier>>? _cashiers;
+
+  /// Mulai memantau daftar staf; selesai setelah daftar pertama diterima.
+  /// Memanggil lagi ("Muat ulang") membaca ulang dari awal.
+  Future<void> load() {
+    unawaited(_cashiers?.cancel());
+    final first = Completer<void>();
+    void done() {
+      if (!first.isCompleted) first.complete();
+    }
+
+    _cashiers = _directory.watchCashiers().listen(
+      (cashiers) {
+        _onCashiers(cashiers);
+        done();
+      },
+      onError: (Object _) {
+        // Database lokal gagal dibuka: tampilkan keadaan kosong + "Muat ulang", bukan layar macet.
+        if (state.status == PinLoginStatus.loading) _onCashiers(const []);
+        done();
+      },
+      onDone: done,
+    );
+    return first.future;
+  }
+
+  /// Daftar baru tidak mengganggu kasir yang sedang mengetik PIN, kecuali staf itu sudah
+  /// tidak boleh masuk lagi (dinonaktifkan / PIN dihapus).
+  void _onCashiers(List<Cashier> cashiers) {
+    final selected = state.selected;
+    final selectedGone = selected != null && !cashiers.any((c) => c.userId == selected.userId);
+    if (selectedGone && state.status != PinLoginStatus.success) {
+      emit(PinLoginState(
+        cashiers: cashiers,
+        selected: null,
+        digits: '',
+        failedAttempts: state.failedAttempts,
+        lockedUntil: state.lockedUntil,
+        status: PinLoginStatus.choosing,
+      ));
+      return;
+    }
+    emit(state.copyWith(
+      cashiers: cashiers,
+      status: state.status == PinLoginStatus.loading ? PinLoginStatus.choosing : null,
+    ));
+  }
+
+  @override
+  Future<void> close() async {
+    unawaited(_cashiers?.cancel());
+    return super.close();
   }
 
   void selectCashier(Cashier cashier) {
@@ -109,6 +160,8 @@ class PinLoginCubit extends Cubit<PinLoginState> {
 
     emit(state.copyWith(status: PinLoginStatus.verifying));
     final ok = await _verifier.verify(selected.userId, digits);
+    // Staf dicabut saat PIN diperiksa, atau layar sudah ditutup.
+    if (isClosed || state.status != PinLoginStatus.verifying) return;
     if (ok) {
       emit(state.copyWith(failedAttempts: 0, status: PinLoginStatus.success));
       return;

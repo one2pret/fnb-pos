@@ -13,7 +13,9 @@ class Cashier {
 
 /// Sumber daftar kasir. Implementasi nyata membaca SQLite lokal (PowerSync) — tiket #8.
 abstract interface class CashierDirectory {
-  Future<List<Cashier>> cashiersForThisDevice();
+  /// Daftar terkini, lalu daftar baru setiap kali data staf berubah. Perangkat yang baru
+  /// didaftarkan mulai dari daftar kosong sampai sinkron pertama selesai.
+  Stream<List<Cashier>> watchCashiers();
 }
 
 /// Memeriksa PIN secara offline. Implementasi nyata membandingkan hash PIN
@@ -29,7 +31,7 @@ class InMemoryCashierDirectory implements CashierDirectory {
   final List<Cashier> cashiers;
 
   @override
-  Future<List<Cashier>> cashiersForThisDevice() async => cashiers;
+  Stream<List<Cashier>> watchCashiers() => Stream.value(cashiers);
 }
 
 /// PIN polos di memori, hanya untuk pengembangan dan tes.

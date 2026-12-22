@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fnb_pos/features/pin_login/pin_login_cubit.dart';
 import 'package:fnb_pos/features/pin_login/pin_login_repository.dart';
@@ -16,6 +18,14 @@ PinLoginCubit buildCubit(FakeClock clock) => PinLoginCubit(
       verifier: const InMemoryPinVerifier({'u-rina': '1234', 'u-dimas': '5678'}),
       now: () => clock.now,
     );
+
+/// Daftar staf yang datang belakangan, seperti hasil sinkron pertama.
+class _LiveDirectory implements CashierDirectory {
+  final controller = StreamController<List<Cashier>>();
+
+  @override
+  Stream<List<Cashier>> watchCashiers() => controller.stream;
+}
 
 Future<void> typePin(PinLoginCubit cubit, String pin) async {
   for (final d in pin.split('')) {
@@ -91,5 +101,49 @@ void main() {
     cubit.selectCashier(rina);
     await typePin(cubit, '1234');
     expect(cubit.state.status, PinLoginStatus.success);
+  });
+
+  group('daftar staf berubah saat layar terbuka', () {
+    late _LiveDirectory live;
+    late PinLoginCubit liveCubit;
+
+    setUp(() async {
+      live = _LiveDirectory();
+      liveCubit = PinLoginCubit(directory: live, verifier: const InMemoryPinVerifier({'u-rina': '1234'}));
+      live.controller.add(const []);
+      await liveCubit.load();
+    });
+
+    tearDown(() => liveCubit.close());
+
+    test('perangkat baru: kosong dulu, staf muncul sendiri setelah sinkron pertama', () async {
+      expect(liveCubit.state.cashiers, isEmpty);
+      live.controller.add(const [rina]);
+      await pumpEventQueue();
+      expect(liveCubit.state.cashiers.map((c) => c.name), ['Rina']);
+      expect(liveCubit.state.status, PinLoginStatus.choosing);
+    });
+
+    test('staf lain bertambah saat Rina mengetik → ketikan tidak hilang', () async {
+      live.controller.add(const [rina]);
+      await pumpEventQueue();
+      liveCubit.selectCashier(rina);
+      await typePin(liveCubit, '12');
+      live.controller.add(const [dimas, rina]);
+      await pumpEventQueue();
+      expect(liveCubit.state.digits, '12');
+      expect(liveCubit.state.selected?.userId, 'u-rina');
+      expect(liveCubit.state.status, PinLoginStatus.entering);
+    });
+
+    test('staf terpilih dinonaktifkan → pilihan dibatalkan', () async {
+      live.controller.add(const [rina, dimas]);
+      await pumpEventQueue();
+      liveCubit.selectCashier(rina);
+      live.controller.add(const [dimas]);
+      await pumpEventQueue();
+      expect(liveCubit.state.selected, isNull);
+      expect(liveCubit.state.status, PinLoginStatus.choosing);
+    });
   });
 }

@@ -32,7 +32,7 @@ class LazyCashierDirectory implements CashierDirectory {
   final Future<CashierDirectory> _inner;
 
   @override
-  Future<List<Cashier>> cashiersForThisDevice() async => (await _inner).cashiersForThisDevice();
+  Stream<List<Cashier>> watchCashiers() => Stream.fromFuture(_inner).asyncExpand((d) => d.watchCashiers());
 }
 
 /// Verifikasi PIN yang sumbernya baru siap nanti.
