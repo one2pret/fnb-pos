@@ -50,3 +50,9 @@ Langkah 1–6 sama. Lalu:
 ## Kembalian tunai
 
 `change = amountReceived - amountDue`. Tidak masuk JSON test vectors (bukan aturan hitung Order) — diuji langsung di `cash_payment_test.dart`. Keduanya harus ≥ 0, selain itu error `amount_must_not_be_negative`.
+
+## Tutup Shift (`shift_cash.json`)
+
+- `expectedCash = openingCash + cashSales`. `cashSales` = jumlah `amount` pembayaran tunai (setelah kembalian).
+- `cashDifference = countedCash - expectedCash` (Selisih Kas): positif = lebih, negatif = kurang.
+- Nilai masukan negatif → `amount_must_not_be_negative`.

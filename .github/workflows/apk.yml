@@ -42,6 +42,19 @@ jobs:
           if [ ! -d android ]; then
             flutter create . --org id.fnbpos --project-name fnb_pos --platforms android
           fi
+      # Kunci debug tetap: tanpa ini tiap build ditandatangani kunci acak, sehingga APK baru tidak bisa
+      # dipasang di atas yang lama dan data tablet hilang saat uninstall. Hanya untuk uji internal;
+      # rilis Play Store memakai kunci lain yang tidak disimpan di repo.
+      - name: Pakai kunci debug tetap
+        run: |
+          mkdir -p ~/.android
+          cp ../../tool/android/debug.keystore ~/.android/debug.keystore
+      # Backup otomatis Android memulihkan data terenkripsi tanpa kuncinya → aplikasi gagal dibuka.
+      - name: Nama aplikasi dan matikan backup otomatis
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|android:label="[^"]*"|android:label="POS FnB" android:allowBackup="false"|' "$M"
+          grep -q 'android:allowBackup="false"' "$M"
       - run: flutter pub get
       - name: Build APK debug (terhubung ke Supabase staging bila secret ada)
         env:
@@ -53,11 +66,13 @@ jobs:
           flutter build apk --debug \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
-            --dart-define=POWERSYNC_URL="$POWERSYNC_URL"
+            --dart-define=POWERSYNC_URL="$POWERSYNC_URL" \
+            --build-number="$GITHUB_RUN_NUMBER"
       - name: Cek targetSdk APK
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | grep -E "sdkVersion|targetSdkVersion|package:" || true
+          "$AAPT" dump badging build/app/outputs/flutter-apk/app-debug.apk | grep -E "sdkVersion|targetSdkVersion|package:|application-label:" || true
+          "$(dirname "$AAPT")/apksigner" verify --print-certs build/app/outputs/flutter-apk/app-debug.apk | grep SHA-256
       - name: Terbitkan sebagai pre-release apk-debug-terbaru
         if: github.event_name != 'pull_request'
         env:

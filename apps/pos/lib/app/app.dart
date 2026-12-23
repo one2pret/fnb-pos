@@ -209,7 +209,17 @@ class PosApp extends StatelessWidget {
     return BlocProvider(
       create: (_) => PinLoginCubit(directory: cashiers ?? cashierDirectory, verifier: pins ?? pinVerifier)..load(),
       child: PinLoginPage(
-        onLoggedIn: (context, cashier) => Navigator.of(context).pushReplacement(
+        onLoggedIn: (context, cashier) {
+          final navigator = Navigator.of(context);
+          // Kembali ke layar PIN dan membuang semua layar kasir sebelumnya.
+          void logout() => navigator.pushAndRemoveUntil(
+                MaterialPageRoute<void>(
+                  builder: (_) => _cashierFlow(name, pricing,
+                      menu: menu, cashiers: cashiers, pins: pins, sales: sales, syncStatus: syncStatus),
+                ),
+                (_) => false,
+              );
+          navigator.pushReplacement(
           MaterialPageRoute<void>(
             builder: (_) {
               final order = BlocProvider(
@@ -220,6 +230,7 @@ class PosApp extends StatelessWidget {
                   menuRepository: menu ?? menuRepository,
                   syncStatus: syncStatus?.call(),
                   sales: sales,
+                  onLogout: sales == null ? null : logout,
                 ),
               );
               if (sales == null) return order;
@@ -228,11 +239,13 @@ class PosApp extends StatelessWidget {
                 cashierId: cashier.userId,
                 cashierName: cashier.name,
                 outletName: name,
+                onLogout: logout,
                 child: order,
               );
             },
           ),
-        ),
+        );
+        },
       ),
     );
   }

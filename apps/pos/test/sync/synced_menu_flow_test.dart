@@ -11,6 +11,7 @@ import 'package:fnb_pos/features/order/menu_repository.dart';
 import 'package:fnb_pos/features/outlets/outlet_repository.dart';
 import 'package:fnb_pos/features/owner_login/owner_auth_repository.dart';
 import 'package:fnb_pos/features/pin_login/pin_login_repository.dart';
+import 'package:fnb_pos/features/sales/open_shift_page.dart';
 import 'package:fnb_pos/features/sales/sales_repository.dart';
 import 'package:fnb_pos/sync/sync_session.dart';
 import 'package:fnb_pos/sync/sync_state.dart';
@@ -152,6 +153,31 @@ void main() {
     await tester.tap(find.byKey(const Key('done-button')));
     await tester.pumpAndSettle();
     expect(find.text('Nasi Goreng Server'), findsOneWidget, reason: 'keranjang kosong, hanya kartu menu');
+
+    // Tutup Shift: angka sistem baru tampil setelah kasir menghitung; selisih wajib diberi alasan.
+    await tester.tap(find.byKey(const Key('shift-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tutup Shift'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seharusnya di laci'), findsNothing);
+    await tester.enterText(find.byKey(const Key('counted-cash')), '229000');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('review-shift')));
+    await tester.pumpAndSettle();
+    expect(find.text(formatRupiah(229700, symbol: true)), findsOneWidget); // 200.000 + 29.700
+    expect(find.text('Kurang ${formatRupiah(700, symbol: true)}'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('close-shift')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shift ditutup'), findsNothing, reason: 'alasan selisih belum diisi');
+    await tester.enterText(find.byKey(const Key('close-note')), 'receh kurang');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('close-shift')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shift ditutup'), findsOneWidget);
+    expect(sales.closeNote, 'receh kurang');
+    await tester.tap(find.byKey(const Key('close-shift-done')));
+    await tester.pumpAndSettle();
+    expect(find.text('Siapa yang bertugas?'), findsOneWidget);
   });
 
   testWidgets('mode demo (tanpa server) tidak menampilkan penanda sinkron', (tester) async {
@@ -173,5 +199,23 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.byKey(const Key('sync-indicator')), findsNothing);
+  });
+
+  testWidgets('shift kasir lain masih terbuka → tidak bisa berjualan di shift itu', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: ShiftGate(
+        sales: InMemorySalesRepository(
+          shift: OpenShift(id: 's', cashierId: 'u-lain', openingCash: 0, openedAt: DateTime(2026, 12, 23)),
+        ),
+        cashierId: 'u-asli',
+        cashierName: 'Budi',
+        outletName: 'Dago',
+        onLogout: () {},
+        child: const Text('LAYAR ORDER'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('LAYAR ORDER'), findsNothing);
+    expect(find.byKey(const Key('other-cashier-shift')), findsOneWidget);
   });
 }

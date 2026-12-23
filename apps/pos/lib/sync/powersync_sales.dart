@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:fnb_core/fnb_core.dart';
 import 'package:powersync/powersync.dart';
 
 import '../app/uuid.dart';
@@ -96,6 +97,50 @@ class PowerSyncSalesRepository implements SalesRepository {
       await tx.execute("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ?",
           [now.toUtc().toIso8601String(), orderId]);
       return receiptNo;
+    });
+  }
+
+  static const _summarySql = '''
+SELECT s.id AS id, s.opening_cash AS opening_cash,
+  (SELECT coalesce(sum(p.amount), 0) FROM payments p
+    WHERE p.shift_id = s.id AND p.method = 'cash' AND p.status = 'succeeded') AS cash_sales,
+  (SELECT count(*) FROM orders o WHERE o.shift_id = s.id AND o.status = 'paid') AS order_count
+FROM shifts s WHERE s.device_id = ? AND s.status = 'open' LIMIT 1''';
+
+  static ShiftSummary _summary(Map<String, Object?> row) => ShiftSummary(
+        openingCash: row['opening_cash'] as int,
+        cashSales: row['cash_sales'] as int,
+        orderCount: row['order_count'] as int,
+      );
+
+  @override
+  Future<ShiftSummary> currentShiftSummary() async {
+    final row = await _db.getOptional(_summarySql, [_device.deviceId]);
+    if (row == null) throw const NoOpenShiftException();
+    return _summary(row);
+  }
+
+  @override
+  Future<ShiftCash> closeShift({required int countedCash, String note = ''}) {
+    // Dihitung ulang di dalam transaksi supaya memakai data terakhir.
+    return _db.writeTransaction((tx) async {
+      final row = await tx.getOptional(_summarySql, [_device.deviceId]);
+      if (row == null) throw const NoOpenShiftException();
+      final s = _summary(row);
+      final cash = calculateShiftCash(openingCash: s.openingCash, cashSales: s.cashSales, countedCash: countedCash);
+      await tx.execute(
+        "UPDATE shifts SET status = 'closed', expected_cash = ?, counted_cash = ?, cash_difference = ?, "
+        'close_note = ?, closed_at = ? WHERE id = ?',
+        [
+          cash.expectedCash,
+          cash.countedCash,
+          cash.cashDifference,
+          note.isEmpty ? null : note,
+          DateTime.now().toUtc().toIso8601String(),
+          row['id'],
+        ],
+      );
+      return cash;
     });
   }
 

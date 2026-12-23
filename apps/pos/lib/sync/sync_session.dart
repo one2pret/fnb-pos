@@ -1,3 +1,5 @@
+import 'package:fnb_core/fnb_core.dart';
+
 import '../features/order/menu_repository.dart';
 import '../features/pin_login/pin_login_repository.dart';
 import '../features/sales/sales_repository.dart';
@@ -68,4 +70,11 @@ class LazySalesRepository implements SalesRepository {
 
   @override
   Future<String> savePaidCashOrder(PaidCashOrder order) async => (await _inner).savePaidCashOrder(order);
+
+  @override
+  Future<ShiftSummary> currentShiftSummary() async => (await _inner).currentShiftSummary();
+
+  @override
+  Future<ShiftCash> closeShift({required int countedCash, String note = ''}) async =>
+      (await _inner).closeShift(countedCash: countedCash, note: note);
 }

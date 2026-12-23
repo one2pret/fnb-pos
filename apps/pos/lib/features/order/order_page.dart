@@ -10,6 +10,7 @@ import 'modifier_dialog.dart';
 
 import '../../app/layout.dart';
 import '../../sync/sync_state.dart';
+import '../sales/close_shift_page.dart';
 import '../sales/sales_repository.dart';
 import '../payment/cash_payment_page.dart';
 
@@ -22,6 +23,7 @@ class OrderPage extends StatefulWidget {
     required this.menuRepository,
     this.syncStatus,
     this.sales,
+    this.onLogout,
   });
 
   final String outletName;
@@ -33,6 +35,9 @@ class OrderPage extends StatefulWidget {
 
   /// Tempat Order lunas disimpan. null = mode demo (tidak disimpan).
   final SalesRepository? sales;
+
+  /// Kembali ke layar PIN. null = menu shift tidak tampil (mode demo).
+  final VoidCallback? onLogout;
 
   @override
   State<OrderPage> createState() => _OrderPageState();
@@ -59,7 +64,7 @@ class _OrderPageState extends State<OrderPage> {
         ),
         actions: [
           Padding(
-            padding: EdgeInsets.only(right: compact ? 12 : 24),
+            padding: EdgeInsets.only(right: widget.onLogout != null ? 0 : (compact ? 12 : 24)),
             child: Center(
               child: Text(
                 compact ? widget.cashierName : 'Kasir: ${widget.cashierName}',
@@ -67,6 +72,30 @@ class _OrderPageState extends State<OrderPage> {
               ),
             ),
           ),
+          if ((widget.sales, widget.onLogout) case (final sales?, final onLogout?))
+            PopupMenuButton<void Function()>(
+              key: const Key('shift-menu'),
+              tooltip: 'Menu shift',
+              onSelected: (action) {
+                // Keranjang berisi akan hilang bila pindah layar.
+                if (!context.read<CartCubit>().state.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Bayar atau kosongkan keranjang dulu.')),
+                  );
+                  return;
+                }
+                action();
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(value: onLogout, child: const Text('Kunci layar')),
+                PopupMenuItem(
+                  value: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => CloseShiftPage(sales: sales, onClosed: onLogout),
+                  )),
+                  child: const Text('Tutup Shift'),
+                ),
+              ],
+            ),
         ],
       ),
       body: StreamBuilder<Menu>(

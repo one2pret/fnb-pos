@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'close_shift_page.dart';
 import 'sales_repository.dart';
 
 /// Menampilkan [child] bila ada Shift terbuka; selain itu kasir membuka Shift dulu.
@@ -12,6 +13,7 @@ class ShiftGate extends StatefulWidget {
     required this.cashierId,
     required this.cashierName,
     required this.outletName,
+    required this.onLogout,
     required this.child,
   });
 
@@ -19,6 +21,9 @@ class ShiftGate extends StatefulWidget {
   final String cashierId;
   final String cashierName;
   final String outletName;
+
+  /// Kembali ke layar PIN.
+  final VoidCallback onLogout;
   final Widget child;
 
   @override
@@ -47,23 +52,68 @@ class _ShiftGateState extends State<ShiftGate> {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-        if (snapshot.data != null) return widget.child;
+        final shift = snapshot.data;
+        if (shift != null && shift.cashierId == widget.cashierId) return widget.child;
+        if (shift != null) return _otherCashier(context);
         return OpenShiftPage(
           outletName: widget.outletName,
           cashierName: widget.cashierName,
+          onLogout: widget.onLogout,
           onOpen: (cash) => widget.sales.openShift(cashierId: widget.cashierId, openingCash: cash),
         );
       },
+    );
+  }
+
+  /// Satu Shift = satu kasir (GLOSSARY). Berjualan di Shift orang lain mengaburkan Selisih Kas.
+  Widget _otherCashier(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.outletName)),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              key: const Key('other-cashier-shift'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Shift kasir lain masih terbuka di perangkat ini. Hitung uang di laci dan tutup shift itu '
+                  'dulu, baru Anda bisa membuka shift sendiri.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => CloseShiftPage(sales: widget.sales, onClosed: widget.onLogout),
+                  )),
+                  child: const Text('Tutup Shift itu'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(onPressed: widget.onLogout, child: const Text('Ganti kasir')),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
 
 /// Kasir mengisi modal awal laci kas.
 class OpenShiftPage extends StatefulWidget {
-  const OpenShiftPage({super.key, required this.outletName, required this.cashierName, required this.onOpen});
+  const OpenShiftPage({
+    super.key,
+    required this.outletName,
+    required this.cashierName,
+    required this.onLogout,
+    required this.onOpen,
+  });
 
   final String outletName;
   final String cashierName;
+  final VoidCallback onLogout;
   final Future<void> Function(int openingCash) onOpen;
 
   @override
@@ -149,6 +199,8 @@ class _OpenShiftPageState extends State<OpenShiftPage> {
                     child: const Text('Buka Shift', style: TextStyle(fontSize: 18)),
                   ),
                 ),
+                const SizedBox(height: 8),
+                TextButton(onPressed: _saving ? null : widget.onLogout, child: const Text('Ganti kasir')),
               ],
             ),
           ),

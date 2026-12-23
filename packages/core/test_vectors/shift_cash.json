@@ -1,0 +1,15 @@
+{
+  "description": "Kas saat tutup Shift. Lihat README.md bagian Tutup Shift.",
+  "cases": [
+    { "name": "kas pas", "openingCash": 200000, "cashSales": 114400, "countedCash": 314400,
+      "expected": { "expectedCash": 314400, "countedCash": 314400, "cashDifference": 0 } },
+    { "name": "kas kurang = selisih negatif", "openingCash": 200000, "cashSales": 114400, "countedCash": 310000,
+      "expected": { "expectedCash": 314400, "countedCash": 310000, "cashDifference": -4400 } },
+    { "name": "kas lebih = selisih positif", "openingCash": 200000, "cashSales": 114400, "countedCash": 315000,
+      "expected": { "expectedCash": 314400, "countedCash": 315000, "cashDifference": 600 } },
+    { "name": "tanpa penjualan, laci kosong", "openingCash": 0, "cashSales": 0, "countedCash": 0,
+      "expected": { "expectedCash": 0, "countedCash": 0, "cashDifference": 0 } },
+    { "name": "hitungan negatif ditolak", "openingCash": 0, "cashSales": 0, "countedCash": -1,
+      "expectedError": "amount_must_not_be_negative" }
+  ]
+}

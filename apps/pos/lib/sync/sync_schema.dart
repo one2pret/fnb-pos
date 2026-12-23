@@ -93,7 +93,7 @@ const syncSchema = Schema([
     Column.text('updated_at'),
   ]),
   // --- Ditulis perangkat -----------------------------------------------------
-  // Shift terbuka + order di Shift itu ikut disinkron balik supaya tetap ada setelah terkirim.
+  // Shift terbuka + order dan pembayaran di Shift itu ikut disinkron balik supaya tetap ada setelah terkirim.
   Table('shifts', [
     Column.text('tenant_id'),
     Column.text('outlet_id'),
@@ -102,6 +102,11 @@ const syncSchema = Schema([
     Column.text('status'),
     Column.integer('opening_cash'),
     Column.text('opened_at'),
+    Column.integer('expected_cash'),
+    Column.integer('counted_cash'),
+    Column.integer('cash_difference'),
+    Column.text('close_note'),
+    Column.text('closed_at'),
     Column.text('created_at'),
   ]),
   Table('orders', [
@@ -129,6 +134,19 @@ const syncSchema = Schema([
     Column.text('created_at'),
     Column.text('paid_at'),
   ]),
+  // Dipakai menghitung kas saat tutup Shift.
+  Table('payments', [
+    Column.text('tenant_id'),
+    Column.text('outlet_id'),
+    Column.text('order_id'),
+    Column.text('shift_id'),
+    Column.text('method'),
+    Column.text('status'),
+    Column.integer('amount'),
+    Column.integer('tendered'),
+    Column.integer('change_due'),
+    Column.text('created_at'),
+  ]),
   // Hanya dikirim ke server (belum dibaca lagi di perangkat).
   Table.insertOnly('order_lines', [
     Column.text('tenant_id'),
@@ -150,18 +168,6 @@ const syncSchema = Schema([
     Column.text('modifier_id'),
     Column.text('name'),
     Column.integer('price'),
-    Column.text('created_at'),
-  ]),
-  Table.insertOnly('payments', [
-    Column.text('tenant_id'),
-    Column.text('outlet_id'),
-    Column.text('order_id'),
-    Column.text('shift_id'),
-    Column.text('method'),
-    Column.text('status'),
-    Column.integer('amount'),
-    Column.integer('tendered'),
-    Column.integer('change_due'),
     Column.text('created_at'),
   ]),
   // Urutan nomor struk per hari; tidak pernah dikirim.

@@ -29,6 +29,7 @@ class _FakeServer implements RemoteTables {
     final row = table(t)[id];
     if (row == null) throw StateError('tidak ada');
     if (row['status'] == 'paid') throw Exception('order_immutable');
+    if (row['status'] == 'closed') throw Exception('shift_immutable');
     row.addAll(changes);
   }
 
@@ -75,6 +76,17 @@ void main() {
     await uploadOps(_order, server);
     expect(server.table('order_lines'), hasLength(1));
     expect(server.table('payments'), hasLength(1));
+  });
+
+  test('tutup shift terkirim dua kali → dianggap berhasil', () async {
+    final server = _FakeServer();
+    const ops = <UploadOp>[
+      (isUpdate: false, table: 'shifts', id: 's1', data: {'status': 'open'}),
+      (isUpdate: true, table: 'shifts', id: 's1', data: {'status': 'closed', 'counted_cash': 5}),
+    ];
+    await uploadOps(ops, server);
+    await uploadOps(ops, server);
+    expect(server.table('shifts')['s1']!['status'], 'closed');
   });
 
   test('penolakan sungguhan dilempar, bukan dibuang diam-diam', () async {

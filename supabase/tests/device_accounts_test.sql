@@ -136,6 +136,11 @@ select pg_temp.expect_fail('pembayaran susulan ke order lunas ditolak (tidak bis
      ('eeeeeeee-0000-0000-0000-000000000001','eeeeeeee-0000-0000-0001-000000000001','eeeeeeee-0000-0000-0007-000000000001',
       'eeeeeeee-0000-0000-0006-000000000001','cash','succeeded',29700,29700,0)$q$, 'order_not_open');
 
+update public.shifts set status = 'closed', expected_cash = 129700, counted_cash = 129000, cash_difference = -700,
+    close_note = 'receh kurang', closed_at = now() where id = 'eeeeeeee-0000-0000-0006-000000000001';
+select pg_temp.expect_count('perangkat menutup shift dengan selisih kas',
+  $q$select 1 from public.shifts where status = 'closed' and cash_difference = -700$q$, 1);
+
 select pg_temp.expect_fail('perangkat tidak bisa menulis shift di Cabang lain',
   $q$insert into public.shifts (tenant_id, outlet_id, device_id, cashier_id, opening_cash) values
      ('eeeeeeee-0000-0000-0000-000000000001','eeeeeeee-0000-0000-0001-000000000002',

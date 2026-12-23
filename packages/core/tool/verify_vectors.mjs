@@ -84,6 +84,12 @@ function splitEqually(total, parts) {
   return Array.from({ length: parts }, (_, i) => base + (i < rem ? 1 : 0));
 }
 
+function shiftCash({ openingCash, cashSales, countedCash }) {
+  if (openingCash < 0 || cashSales < 0 || countedCash < 0) throw new CalcError('amount_must_not_be_negative');
+  const expectedCash = openingCash + cashSales;
+  return { expectedCash, countedCash, cashDifference: countedCash - expectedCash };
+}
+
 function run(file, fn) {
   const { cases } = JSON.parse(readFileSync(join(vectorsDir, file), 'utf8'));
   let failed = 0;
@@ -106,7 +112,8 @@ function run(file, fn) {
 
 const failed =
   run('order_totals.json', (c) => calculate(c)) +
-  run('split_equally.json', (c) => splitEqually(c.total, c.parts));
+  run('split_equally.json', (c) => splitEqually(c.total, c.parts)) +
+  run('shift_cash.json', (c) => shiftCash(c));
 
 if (failed) {
   console.error(`\n${failed} kasus gagal`);

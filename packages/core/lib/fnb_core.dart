@@ -8,4 +8,5 @@ export 'src/discount.dart';
 export 'src/order_calculator.dart';
 export 'src/outlet_pricing.dart';
 export 'src/rupiah.dart';
+export 'src/shift_cash.dart';
 export 'src/split.dart';

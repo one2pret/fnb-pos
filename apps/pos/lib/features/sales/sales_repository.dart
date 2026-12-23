@@ -33,6 +33,17 @@ class PaidCashOrder {
   final int tendered;
 }
 
+/// Ringkasan Shift terbuka untuk layar tutup Shift.
+class ShiftSummary {
+  const ShiftSummary({required this.openingCash, required this.cashSales, required this.orderCount});
+
+  final int openingCash;
+
+  /// Jumlah pembayaran tunai setelah kembalian.
+  final int cashSales;
+  final int orderCount;
+}
+
 class NoOpenShiftException implements Exception {
   const NoOpenShiftException();
 }
@@ -48,6 +59,12 @@ abstract interface class SalesRepository {
   /// Menyimpan Order lunas dan mengembalikan nomor struk.
   /// Melempar [NoOpenShiftException] bila tidak ada Shift terbuka.
   Future<String> savePaidCashOrder(PaidCashOrder order);
+
+  /// Melempar [NoOpenShiftException] bila tidak ada Shift terbuka.
+  Future<ShiftSummary> currentShiftSummary();
+
+  /// Menutup Shift terbuka dengan hitungan kas kasir dan mengembalikan Selisih Kas.
+  Future<ShiftCash> closeShift({required int countedCash, String note = ''});
 }
 
 /// Nomor struk: kode perangkat + tanggal lokal + urutan harian, mis. `A1B2C3-20261222-0001`.
@@ -87,5 +104,28 @@ class InMemorySalesRepository implements SalesRepository {
     if (failSaves) throw Exception('penyimpanan penuh');
     orders.add(order);
     return formatReceiptNo(deviceCode: 'TEST01', date: DateTime(2026, 12, 22), sequence: orders.length);
+  }
+
+  @override
+  Future<ShiftSummary> currentShiftSummary() async {
+    final shift = _shift;
+    if (shift == null) throw const NoOpenShiftException();
+    return ShiftSummary(
+      openingCash: shift.openingCash,
+      cashSales: orders.fold(0, (sum, o) => sum + o.totals.grandTotal),
+      orderCount: orders.length,
+    );
+  }
+
+  /// Catatan penutupan terakhir, untuk diperiksa tes.
+  String? closeNote;
+
+  @override
+  Future<ShiftCash> closeShift({required int countedCash, String note = ''}) async {
+    final s = await currentShiftSummary();
+    closeNote = note;
+    _shift = null;
+    _changes.add(null);
+    return calculateShiftCash(openingCash: s.openingCash, cashSales: s.cashSales, countedCash: countedCash);
   }
 }
