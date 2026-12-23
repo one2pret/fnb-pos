@@ -106,6 +106,29 @@ void main() {
     }
   });
 
+  group('shift_cash.json', () {
+    for (final c in _cases('shift_cash.json')) {
+      test(c['name'] as String, () {
+        ShiftCash run() => calculateShiftCash(
+              openingCash: c['openingCash'] as int,
+              cashSales: c['cashSales'] as int,
+              countedCash: c['countedCash'] as int,
+            );
+        final expectedError = c['expectedError'] as String?;
+        if (expectedError != null) {
+          expect(run, throwsA(isA<CalculationException>().having((e) => e.code, 'code', expectedError)));
+        } else {
+          final r = run();
+          expect({
+            'expectedCash': r.expectedCash,
+            'countedCash': r.countedCash,
+            'cashDifference': r.cashDifference,
+          }, c['expected']);
+        }
+      });
+    }
+  });
+
   test('jumlah semua Baris Order setelah diskon sama dengan discountedSubtotal', () {
     // Sifat yang wajib berlaku untuk setiap order: diskon order tidak "hilang" atau "bertambah"
     // saat dibagi ke baris. Diperiksa di semua vectors yang berhasil dihitung.

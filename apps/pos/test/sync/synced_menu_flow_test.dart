@@ -11,6 +11,8 @@ import 'package:fnb_pos/features/order/menu_repository.dart';
 import 'package:fnb_pos/features/outlets/outlet_repository.dart';
 import 'package:fnb_pos/features/owner_login/owner_auth_repository.dart';
 import 'package:fnb_pos/features/pin_login/pin_login_repository.dart';
+import 'package:fnb_pos/features/sales/open_shift_page.dart';
+import 'package:fnb_pos/features/sales/sales_repository.dart';
 import 'package:fnb_pos/sync/sync_session.dart';
 import 'package:fnb_pos/sync/sync_state.dart';
 import 'package:fnb_core/fnb_core.dart';
@@ -53,6 +55,7 @@ void main() {
 
     final synced = _FakeSyncedMenu(_menuWithPrice(25000));
     final status = StreamController<SyncSnapshot>.broadcast();
+    final sales = InMemorySalesRepository();
     var opened = 0;
     final server = ServerServices(
       ownerAuth: InMemoryOwnerAuthRepository(const {}),
@@ -60,7 +63,7 @@ void main() {
       devices: InMemoryDeviceRegistry(),
       deviceStore: InMemoryDeviceRegistrationStore(),
       deviceAuth: InMemoryDeviceAuth(),
-      openSync: () async {
+      openSync: (_) async {
         opened++;
         return SyncSession(
           menu: synced,
@@ -68,6 +71,7 @@ void main() {
             Cashier(userId: 'u-asli', name: 'Budi Asli', roleLabel: 'Kasir'),
           ]),
           pins: const InMemoryPinVerifier({'u-asli': '4821'}),
+          sales: sales,
           status: (() async* {
             yield SyncSnapshot(connected: true, lastSyncedAt: DateTime.now());
             yield* status.stream;
@@ -103,6 +107,13 @@ void main() {
     }
 
     expect(opened, 1);
+    // Belum ada Shift → kasir mengisi modal awal dulu, baru bisa berjualan.
+    expect(find.text('Nasi Goreng Server'), findsNothing);
+    await tester.enterText(find.byKey(const Key('opening-cash')), '200000');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('open-shift')));
+    await tester.pumpAndSettle();
+
     expect(find.text('Nasi Goreng Server'), findsOneWidget, reason: 'menu dari database tersinkron, bukan contoh');
     expect(find.text('Nasi Goreng'), findsNothing);
     expect(find.text(formatRupiah(25000)), findsOneWidget);
@@ -119,6 +130,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Offline'), findsOneWidget);
     expect(find.text('Nasi Goreng Server'), findsOneWidget);
+
+    // Bayar tunai saat offline: gagal simpan → tidak dianggap lunas; lalu berhasil → tersimpan sekali.
+    await tester.tap(find.text('Nasi Goreng Server'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Bayar'));
+    await tester.pumpAndSettle();
+    sales.failSaves = true;
+    await tester.tap(find.byKey(const Key('confirm-payment-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('save-failed')), findsOneWidget);
+    expect(find.text('Pembayaran Berhasil'), findsNothing);
+    expect(sales.orders, isEmpty);
+
+    sales.failSaves = false;
+    await tester.tap(find.byKey(const Key('confirm-payment-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pembayaran Berhasil'), findsOneWidget);
+    expect(find.text('No. TEST01-20261222-0001'), findsOneWidget);
+    expect(sales.orders.single.totals.grandTotal, 29700); // 27.000 + PB1 10%
+    expect(sales.orders.single.tendered, 29700);
+    await tester.tap(find.byKey(const Key('done-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nasi Goreng Server'), findsOneWidget, reason: 'keranjang kosong, hanya kartu menu');
+
+    // Tutup Shift: angka sistem baru tampil setelah kasir menghitung; selisih wajib diberi alasan.
+    await tester.tap(find.byKey(const Key('shift-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tutup Shift'));
+    await tester.pumpAndSettle();
+    expect(find.text('Seharusnya di laci'), findsNothing);
+    await tester.enterText(find.byKey(const Key('counted-cash')), '229000');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('review-shift')));
+    await tester.pumpAndSettle();
+    expect(find.text(formatRupiah(229700, symbol: true)), findsOneWidget); // 200.000 + 29.700
+    expect(find.text('Kurang ${formatRupiah(700, symbol: true)}'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('close-shift')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shift ditutup'), findsNothing, reason: 'alasan selisih belum diisi');
+    await tester.enterText(find.byKey(const Key('close-note')), 'receh kurang');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('close-shift')));
+    await tester.pumpAndSettle();
+    expect(find.text('Shift ditutup'), findsOneWidget);
+    expect(sales.closeNote, 'receh kurang');
+    await tester.tap(find.byKey(const Key('close-shift-done')));
+    await tester.pumpAndSettle();
+    expect(find.text('Siapa yang bertugas?'), findsOneWidget);
   });
 
   testWidgets('mode demo (tanpa server) tidak menampilkan penanda sinkron', (tester) async {
@@ -140,5 +199,23 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.byKey(const Key('sync-indicator')), findsNothing);
+  });
+
+  testWidgets('shift kasir lain masih terbuka → tidak bisa berjualan di shift itu', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: ShiftGate(
+        sales: InMemorySalesRepository(
+          shift: OpenShift(id: 's', cashierId: 'u-lain', openingCash: 0, openedAt: DateTime(2026, 12, 23)),
+        ),
+        cashierId: 'u-asli',
+        cashierName: 'Budi',
+        outletName: 'Dago',
+        onLogout: () {},
+        child: const Text('LAYAR ORDER'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('LAYAR ORDER'), findsNothing);
+    expect(find.byKey(const Key('other-cashier-shift')), findsOneWidget);
   });
 }

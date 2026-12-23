@@ -43,7 +43,7 @@ Future<void> main() async {
       // Dibuka sekali per jalannya aplikasi; tanpa POWERSYNC_URL → menu contoh.
       openSync: powerSyncUrl.isEmpty
           ? null
-          : () => opened ??= PowerSyncSync.open(client: client, endpoint: powerSyncUrl)
+          : (device) => opened ??= PowerSyncSync.open(client: client, endpoint: powerSyncUrl, device: device)
               .then((sync) => sync.session),
     );
     registration = await store.load();

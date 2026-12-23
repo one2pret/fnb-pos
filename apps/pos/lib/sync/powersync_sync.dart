@@ -7,8 +7,11 @@ import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app/uuid.dart';
+import '../features/device/device_registration.dart';
 import '../features/order/menu_repository.dart';
+import 'crud_uploader.dart';
 import 'menu_assembler.dart';
+import 'powersync_sales.dart';
 import 'sync_session.dart';
 import 'synced_staff.dart';
 import 'sync_schema.dart';
@@ -45,21 +48,58 @@ class SupabasePowerSyncConnector extends PowerSyncBackendConnector {
     unawaited(_client.auth.refreshSession().then((_) {}, onError: (_) {}));
   }
 
-  /// Belum ada data yang ditulis ke tabel tersinkron dari perangkat (order masuk di tiket berikutnya).
-  /// Antrean yang tidak dikenal ditandai selesai supaya sinkron tidak macet.
+  /// Mengirim Shift dan Order dari antrean lokal. Bila melempar, PowerSync mencoba lagi nanti
+  /// dan antrean tetap utuh.
   @override
   Future<void> uploadData(PowerSyncDatabase database) async {
-    final tx = await database.getNextCrudTransaction();
-    if (tx == null) return;
-    await tx.complete();
+    final remote = SupabaseRemoteTables(_client);
+    while (true) {
+      final tx = await database.getNextCrudTransaction();
+      if (tx == null) return;
+      await uploadOps([
+        for (final e in tx.crud)
+          if (e.op == UpdateType.delete)
+            throw StateError('Perangkat tidak pernah menghapus data ${e.table}')
+          else
+            (isUpdate: e.op == UpdateType.patch, table: e.table, id: e.id, data: {...?e.opData}),
+      ], remote);
+      await tx.complete();
+    }
+  }
+}
+
+/// [RemoteTables] lewat API Supabase dengan sesi akun perangkat; RLS dan trigger server berlaku.
+class SupabaseRemoteTables implements RemoteTables {
+  SupabaseRemoteTables(this._client);
+
+  final SupabaseClient _client;
+
+  @override
+  Future<void> insertIfAbsent(String table, Map<String, Object?> row) =>
+      _client.from(table).upsert(row, onConflict: 'id', ignoreDuplicates: true);
+
+  @override
+  Future<void> update(String table, String id, Map<String, Object?> changes) async {
+    // 0 baris = ditolak RLS atau baris belum ada; tanpa pemeriksaan ini gagalnya tidak terlihat.
+    final rows = await _client.from(table).update(changes).eq('id', id).select('id');
+    if (rows.isEmpty) throw StateError('Perubahan $table/$id tidak diterima server');
+  }
+
+  @override
+  Future<String?> statusOf(String table, String id) async {
+    final hasStatus = tablesWithStatus.contains(table);
+    final row = await _client.from(table).select(hasStatus ? 'id, status' : 'id').eq('id', id).maybeSingle();
+    if (row == null) return null;
+    return hasStatus ? row['status'] as String : '';
   }
 }
 
 /// Database lokal terenkripsi + sambungan sinkron untuk perangkat terdaftar.
 class PowerSyncSync {
-  PowerSyncSync._(this.db);
+  PowerSyncSync._(this.db, this.device);
 
   final PowerSyncDatabase db;
+  final DeviceRegistration device;
 
   static const _keyName = 'fnb_pos.local_db_key.v1';
 
@@ -68,6 +108,7 @@ class PowerSyncSync {
   static Future<PowerSyncSync> open({
     required SupabaseClient client,
     required String endpoint,
+    required DeviceRegistration device,
     FlutterSecureStorage storage = const FlutterSecureStorage(),
   }) async {
     var key = await storage.read(key: _keyName);
@@ -84,7 +125,7 @@ class PowerSyncSync {
     );
     await db.initialize();
     unawaited(db.connect(connector: SupabasePowerSyncConnector(client, endpoint)));
-    return PowerSyncSync._(db);
+    return PowerSyncSync._(db, device);
   }
 
   MenuRepository get menu => PowerSyncMenuRepository(db);
@@ -94,13 +135,37 @@ class PowerSyncSync {
         status: status,
         cashiers: SyncedCashierDirectory(db),
         pins: SyncedPinVerifier(db),
+        sales: PowerSyncSalesRepository(db, device),
       );
 
-  Stream<SyncSnapshot> get status async* {
-    SyncSnapshot snap(SyncStatus s) =>
-        SyncSnapshot(connected: s.connected, lastSyncedAt: s.lastSyncedAt);
-    yield snap(db.currentStatus);
-    yield* db.statusStream.map(snap);
+  /// Status baru dikirim saat koneksi berubah atau ada Shift/Order yang disimpan.
+  Stream<SyncSnapshot> get status {
+    late final StreamController<SyncSnapshot> out;
+    final subs = <StreamSubscription<void>>[];
+    Future<void> push() async {
+      final stats = await db.getUploadQueueStats();
+      if (out.isClosed) return;
+      final s = db.currentStatus;
+      out.add(SyncSnapshot(
+        connected: s.connected,
+        lastSyncedAt: s.lastSyncedAt,
+        hasPendingUploads: stats.count > 0,
+      ));
+    }
+
+    out = StreamController<SyncSnapshot>(
+      onListen: () {
+        subs
+          ..add(db.statusStream.listen((_) => push()))
+          ..add(db.onChange(const ['shifts', 'orders'], triggerImmediately: true).listen((_) => push()));
+      },
+      onCancel: () async {
+        for (final s in subs) {
+          await s.cancel();
+        }
+      },
+    );
+    return out.stream;
   }
 }
 

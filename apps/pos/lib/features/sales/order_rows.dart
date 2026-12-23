@@ -1,0 +1,111 @@
+import 'package:fnb_core/fnb_core.dart';
+
+import '../order/cart_cubit.dart';
+import 'sales_repository.dart';
+
+/// Satu baris yang akan ditulis: nama tabel + kolom.
+typedef TableRow = ({String table, Map<String, Object?> values});
+
+/// Menyusun baris database untuk satu Order lunas, dengan urutan yang diwajibkan server
+/// (migrasi 0003): order 'open' → baris → modifier → pembayaran. Setelah itu order diubah
+/// ke 'paid' oleh pemanggil. Boolean ditulis 0/1 (SQLite).
+List<TableRow> rowsForPaidCashOrder({
+  required PaidCashOrder order,
+  required String orderId,
+  required String receiptNo,
+  required String tenantId,
+  required String outletId,
+  required String deviceId,
+  required String shiftId,
+  required DateTime now,
+  required String Function() newId,
+}) {
+  final t = order.totals;
+  final p = order.pricing;
+  final at = now.toUtc().toIso8601String();
+  final scope = {'tenant_id': tenantId, 'outlet_id': outletId};
+  final rows = <TableRow>[
+    (
+      table: 'orders',
+      values: {
+        'id': orderId,
+        ...scope,
+        'shift_id': shiftId,
+        'device_id': deviceId,
+        'receipt_no': receiptNo,
+        'order_type': switch (order.orderType) { OrderType.dineIn => 'dine_in', OrderType.takeaway => 'takeaway' },
+        'status': 'open',
+        'tax_bps': p.taxBps,
+        'prices_include_tax': p.pricesIncludeTax ? 1 : 0,
+        'service_charge_bps': p.serviceChargeBps,
+        'tax_on_service': p.taxOnService ? 1 : 0,
+        'rounding_unit': p.roundingUnit,
+        'subtotal': t.subtotal,
+        'order_discount': t.orderDiscount,
+        'discounted_subtotal': t.discountedSubtotal,
+        'service_charge': t.serviceCharge,
+        'tax_base': t.taxBase,
+        'tax': t.tax,
+        'total_before_rounding': t.totalBeforeRounding,
+        'rounding': t.rounding,
+        'grand_total': t.grandTotal,
+        'created_at': at,
+      },
+    ),
+  ];
+  for (var i = 0; i < order.lines.length; i++) {
+    final line = order.lines[i];
+    final lineTotals = t.lines[i];
+    final lineId = newId();
+    rows.add((
+      table: 'order_lines',
+      values: {
+        'id': lineId,
+        ...scope,
+        'order_id': orderId,
+        'product_id': line.item.id,
+        'name': line.item.name,
+        'unit_price': line.item.price,
+        'qty': line.qty,
+        'gross': lineTotals.gross,
+        'line_discount': lineTotals.lineDiscount,
+        'order_discount_share': lineTotals.orderDiscountShare,
+        'created_at': at,
+      },
+    ));
+    for (final m in line.modifiers) {
+      rows.add((
+        table: 'order_line_modifiers',
+        values: {
+          'id': newId(),
+          ...scope,
+          'order_line_id': lineId,
+          'modifier_id': m.id,
+          'name': m.name,
+          'price': m.price,
+          'created_at': at,
+        },
+      ));
+    }
+  }
+  // Order Rp0 (semua produk gratis) tidak punya pembayaran; server mewajibkan amount > 0.
+  if (t.grandTotal > 0) {
+    final change = calculateCashChange(amountDue: t.grandTotal, amountReceived: order.tendered);
+    rows.add((
+      table: 'payments',
+      values: {
+        'id': newId(),
+        ...scope,
+        'order_id': orderId,
+        'shift_id': shiftId,
+        'method': 'cash',
+        'status': 'succeeded',
+        'amount': t.grandTotal,
+        'tendered': order.tendered,
+        'change_due': change.change,
+        'created_at': at,
+      },
+    ));
+  }
+  return rows;
+}

@@ -8,15 +8,18 @@ import 'cash_payment_cubit.dart';
 /// [onSelesai] dipanggil setelah kasir menekan "Selesai" pada layar kembalian —
 /// pemanggil yang memutuskan langkah berikutnya (kembali ke order baru).
 class CashPaymentPage extends StatelessWidget {
-  const CashPaymentPage({super.key, required this.amountDue, required this.onSelesai});
+  const CashPaymentPage({super.key, required this.amountDue, required this.onSelesai, this.save});
 
   final int amountDue;
+
+  /// Menyimpan Order lunas (uang diterima → nomor struk). null = mode demo.
+  final Future<String> Function(int tendered)? save;
   final VoidCallback onSelesai;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => CashPaymentCubit(amountDue: amountDue),
+      create: (_) => CashPaymentCubit(amountDue: amountDue, save: save),
       child: Scaffold(
         appBar: AppBar(title: const Text('Bayar Tunai')),
         body: BlocBuilder<CashPaymentCubit, CashPaymentState>(
@@ -111,13 +114,21 @@ class _InputViewState extends State<_InputView> {
                     ),
                   ],
                 ),
+                if (state.saveFailed) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Transaksi BELUM tersimpan. Jangan serahkan kembalian dulu; tekan Konfirmasi Bayar lagi.',
+                    key: const Key('save-failed'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 SizedBox(
                   height: 56,
                   child: FilledButton(
                     key: const Key('confirm-payment-button'),
-                    onPressed: sufficient ? () => context.read<CashPaymentCubit>().confirmPaid() : null,
-                    child: const Text('Konfirmasi Bayar', style: TextStyle(fontSize: 18)),
+                    onPressed: sufficient && !state.saving ? () => context.read<CashPaymentCubit>().pay() : null,
+                    child: Text(state.saving ? 'Menyimpan…' : 'Konfirmasi Bayar', style: const TextStyle(fontSize: 18)),
                   ),
                 ),
               ],
@@ -145,6 +156,10 @@ class _ReceiptView extends StatelessWidget {
             Icon(Icons.check_circle, color: theme.colorScheme.primary, size: 64),
             const SizedBox(height: 16),
             Text('Pembayaran Berhasil', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
+            if (state.receiptNo case final no?) ...[
+              const SizedBox(height: 8),
+              Text('No. $no', key: const Key('receipt-no'), textAlign: TextAlign.center),
+            ],
             const SizedBox(height: 24),
             _ReceiptRow(label: 'Total', amount: state.amountDue),
             _ReceiptRow(label: 'Uang diterima', amount: state.amountReceived),

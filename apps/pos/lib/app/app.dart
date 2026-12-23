@@ -3,6 +3,8 @@ import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/device/device_auth.dart';
+import '../features/sales/open_shift_page.dart';
+import '../features/sales/sales_repository.dart';
 import '../features/staff_pin/staff_pin_cubit.dart';
 import '../features/staff_pin/staff_pin_page.dart';
 import '../features/staff_pin/staff_repository.dart';
@@ -51,7 +53,7 @@ class ServerServices {
 
   /// Membuka database lokal + sinkron PowerSync untuk perangkat terdaftar. Dipanggil setelah
   /// tablet login sebagai akun perangkat. null = belum dikonfigurasi → menu contoh.
-  final Future<SyncSession> Function()? openSync;
+  final Future<SyncSession> Function(DeviceRegistration device)? openSync;
 
   /// Mengatur PIN staf (owner/manager, butuh internet). null = tombol tidak tampil.
   final StaffRepository? staff;
@@ -178,7 +180,7 @@ class PosApp extends StatelessWidget {
 
   Widget _registeredHome(DeviceRegistration reg, ServerServices s) {
     final open = s.openSync;
-    final session = open?.call();
+    final session = open?.call(reg);
     return switch (reg.mode) {
       DeviceMode.pos => _cashierFlow(
           reg.outlet.name,
@@ -186,6 +188,7 @@ class PosApp extends StatelessWidget {
           menu: session == null ? null : LazyMenuRepository(session.then((x) => x.menu)),
           cashiers: session == null ? null : LazyCashierDirectory(session.then((x) => x.cashiers)),
           pins: session == null ? null : LazyPinVerifier(session.then((x) => x.pins)),
+          sales: session == null ? null : LazySalesRepository(session.then((x) => x.sales)),
           syncStatus: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.status),
         ),
       DeviceMode.kds => KdsPlaceholderPage(outletName: reg.outlet.name, deviceName: reg.deviceName),
@@ -200,24 +203,49 @@ class PosApp extends StatelessWidget {
     MenuRepository? menu,
     CashierDirectory? cashiers,
     PinVerifier? pins,
+    SalesRepository? sales,
     Stream<SyncSnapshot> Function()? syncStatus,
   }) {
     return BlocProvider(
       create: (_) => PinLoginCubit(directory: cashiers ?? cashierDirectory, verifier: pins ?? pinVerifier)..load(),
       child: PinLoginPage(
-        onLoggedIn: (context, cashier) => Navigator.of(context).pushReplacement(
+        onLoggedIn: (context, cashier) {
+          final navigator = Navigator.of(context);
+          // Kembali ke layar PIN dan membuang semua layar kasir sebelumnya.
+          void logout() => navigator.pushAndRemoveUntil(
+                MaterialPageRoute<void>(
+                  builder: (_) => _cashierFlow(name, pricing,
+                      menu: menu, cashiers: cashiers, pins: pins, sales: sales, syncStatus: syncStatus),
+                ),
+                (_) => false,
+              );
+          navigator.pushReplacement(
           MaterialPageRoute<void>(
-            builder: (_) => BlocProvider(
-              create: (_) => CartCubit(pricing: pricing),
-              child: OrderPage(
-                outletName: name,
+            builder: (_) {
+              final order = BlocProvider(
+                create: (_) => CartCubit(pricing: pricing),
+                child: OrderPage(
+                  outletName: name,
+                  cashierName: cashier.name,
+                  menuRepository: menu ?? menuRepository,
+                  syncStatus: syncStatus?.call(),
+                  sales: sales,
+                  onLogout: sales == null ? null : logout,
+                ),
+              );
+              if (sales == null) return order;
+              return ShiftGate(
+                sales: sales,
+                cashierId: cashier.userId,
                 cashierName: cashier.name,
-                menuRepository: menu ?? menuRepository,
-                syncStatus: syncStatus?.call(),
-              ),
-            ),
+                outletName: name,
+                onLogout: logout,
+                child: order,
+              );
+            },
           ),
-        ),
+        );
+        },
       ),
     );
   }

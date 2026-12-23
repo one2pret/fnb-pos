@@ -1,15 +1,25 @@
+import 'package:fnb_core/fnb_core.dart';
+
 import '../features/order/menu_repository.dart';
 import '../features/pin_login/pin_login_repository.dart';
+import '../features/sales/sales_repository.dart';
 import 'sync_state.dart';
 
 /// Hasil membuka sinkron untuk perangkat terdaftar: menu, staf + PIN, dan status sinkron — semuanya lokal.
 class SyncSession {
-  const SyncSession({required this.menu, required this.status, required this.cashiers, required this.pins});
+  const SyncSession({
+    required this.menu,
+    required this.status,
+    required this.cashiers,
+    required this.pins,
+    required this.sales,
+  });
 
   final MenuRepository menu;
   final Stream<SyncSnapshot> status;
   final CashierDirectory cashiers;
   final PinVerifier pins;
+  final SalesRepository sales;
 }
 
 /// Menu yang sumbernya baru siap nanti (database lokal sedang dibuka).
@@ -43,4 +53,28 @@ class LazyPinVerifier implements PinVerifier {
 
   @override
   Future<bool> verify(String userId, String pin) async => (await _inner).verify(userId, pin);
+}
+
+/// Shift + Order yang sumbernya baru siap nanti.
+class LazySalesRepository implements SalesRepository {
+  LazySalesRepository(this._inner);
+
+  final Future<SalesRepository> _inner;
+
+  @override
+  Stream<OpenShift?> watchOpenShift() => Stream.fromFuture(_inner).asyncExpand((r) => r.watchOpenShift());
+
+  @override
+  Future<void> openShift({required String cashierId, required int openingCash}) async =>
+      (await _inner).openShift(cashierId: cashierId, openingCash: openingCash);
+
+  @override
+  Future<String> savePaidCashOrder(PaidCashOrder order) async => (await _inner).savePaidCashOrder(order);
+
+  @override
+  Future<ShiftSummary> currentShiftSummary() async => (await _inner).currentShiftSummary();
+
+  @override
+  Future<ShiftCash> closeShift({required int countedCash, String note = ''}) async =>
+      (await _inner).closeShift(countedCash: countedCash, note: note);
 }
