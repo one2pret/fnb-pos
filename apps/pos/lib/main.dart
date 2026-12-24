@@ -35,7 +35,7 @@ Future<void> main() async {
     final client = Supabase.instance.client;
     final store = SecureDeviceRegistrationStore();
     const powerSyncUrl = String.fromEnvironment('POWERSYNC_URL');
-    Future<SyncSession>? opened;
+    final opened = <String, Future<SyncSession>>{};
     // Klien kedua khusus owner di perangkat terdaftar: sesi hanya di memori, tidak menimpa sesi perangkat.
     final ownerClient = isolatedSupabaseClient(url: config.url, publishableKey: config.publishableKey);
     server = ServerServices(
@@ -53,12 +53,16 @@ Future<void> main() async {
         staff: SupabaseStaffRepository(ownerClient),
         shifts: SupabaseShiftMonitorRepository(ownerClient),
         dailySales: SupabaseDailySalesRepository(ownerClient),
+        devices: SupabaseDeviceRevoker(ownerClient),
       ),
-      // Dibuka sekali per jalannya aplikasi; tanpa POWERSYNC_URL → menu contoh.
+      // Dibuka sekali per perangkat terdaftar; tanpa POWERSYNC_URL → menu contoh.
       openSync: powerSyncUrl.isEmpty
           ? null
-          : (device) => opened ??= PowerSyncSync.open(client: client, endpoint: powerSyncUrl, device: device)
-              .then((sync) => sync.session),
+          : (device) => opened.putIfAbsent(
+              device.deviceId,
+              () => PowerSyncSync.open(client: client, endpoint: powerSyncUrl, device: device)
+                  .then((sync) => sync.session),
+            ),
     );
     registration = await store.load();
     final credentials = registration?.credentials;

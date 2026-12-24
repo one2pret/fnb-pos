@@ -15,7 +15,12 @@ class SyncSession {
     required this.pins,
     required this.sales,
     this.pricing = const Stream.empty(),
+    this.hasPendingUploads = _nothingPending,
+    this.wipe = _nothingToWipe,
   });
+
+  static Future<bool> _nothingPending() async => false;
+  static Future<void> _nothingToWipe() async {}
 
   final MenuRepository menu;
   final Stream<SyncSnapshot> status;
@@ -25,6 +30,12 @@ class SyncSession {
 
   /// Pajak, service, dan pembulatan Cabang; berubah saat owner mengubahnya di server.
   final Stream<OutletPricing> pricing;
+
+  /// Ada Shift/Order yang belum sampai server.
+  final Future<bool> Function() hasPendingUploads;
+
+  /// Menghentikan sinkron dan menghapus semua data di perangkat, termasuk transaksi dan salinan struk.
+  final Future<void> Function() wipe;
 }
 
 /// Menu yang sumbernya baru siap nanti (database lokal sedang dibuka).

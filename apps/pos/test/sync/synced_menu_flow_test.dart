@@ -312,6 +312,7 @@ void main() {
           staff: InMemoryStaffRepository(const []),
           shifts: InMemoryShiftMonitorRepository(),
           dailySales: InMemoryDailySalesRepository(),
+          devices: InMemoryDeviceRevoker(),
         ),
       ),
       registration: const DeviceRegistration(

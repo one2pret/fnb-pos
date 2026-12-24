@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/daily_sales/daily_sales_page.dart';
 import '../features/daily_sales/daily_sales_repository.dart';
+import '../features/device/detach_device_page.dart';
 import '../features/device/device_auth.dart';
+import '../features/device/device_detacher.dart';
 import '../features/sales/open_shift_page.dart';
 import '../features/sales/order_history_page.dart';
 import '../features/sales/sales_repository.dart';
@@ -87,6 +89,7 @@ class OwnerArea {
     required this.staff,
     required this.shifts,
     required this.dailySales,
+    required this.devices,
   });
 
   final OwnerAuthRepository auth;
@@ -94,6 +97,7 @@ class OwnerArea {
   final StaffRepository staff;
   final ShiftMonitorRepository shifts;
   final DailySalesRepository dailySales;
+  final DeviceRevoker devices;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -233,7 +237,32 @@ class PosApp extends StatelessWidget {
     ));
   }
 
-  void _openOwnerArea(BuildContext context, OwnerArea area) {
+  void _openOwnerArea(
+    BuildContext context,
+    OwnerArea area,
+    ServerServices s,
+    DeviceRegistration reg,
+    Future<SyncSession>? session,
+  ) {
+    void detach(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => DetachDevicePage(
+            registration: reg,
+            detach: DeviceDetacher(
+              registration: reg,
+              revoker: area.devices,
+              store: s.deviceStore,
+              auth: s.deviceAuth,
+              session: session,
+            ).detach,
+            onDetached: (context) {
+              unawaited(area.auth.signOut().catchError((Object _) {}));
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute<void>(builder: (_) => _ownerLogin(s)),
+                (_) => false,
+              );
+            },
+          ),
+        ));
     void monitor(BuildContext context, Outlet outlet) => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) =>
@@ -265,6 +294,19 @@ class PosApp extends StatelessWidget {
                     ),
                   )),
                   onSignOut: (context) => Navigator.of(context).pop(),
+                  footer: Builder(
+                    builder: (context) => ListTile(
+                      key: const Key('this-device'),
+                      leading: const Icon(Icons.tablet_android),
+                      title: Text('Perangkat ini: ${reg.deviceName}'),
+                      subtitle: Text(reg.outlet.name),
+                      trailing: TextButton(
+                        key: const Key('detach-device'),
+                        onPressed: () => detach(context),
+                        child: const Text('Lepas'),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -277,6 +319,10 @@ class PosApp extends StatelessWidget {
   Widget _registeredHome(DeviceRegistration reg, ServerServices s) {
     final open = s.openSync;
     final session = open?.call(reg);
+    final onOwnerArea = switch (s.ownerArea) {
+      null => null,
+      final area => (BuildContext context) => _openOwnerArea(context, area, s, reg, session),
+    };
     return switch (reg.mode) {
       DeviceMode.pos => _cashierFlow(
           reg.outlet.name,
@@ -287,9 +333,13 @@ class PosApp extends StatelessWidget {
           sales: session == null ? null : LazySalesRepository(session.then((x) => x.sales)),
           pricingUpdates: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.pricing),
           syncStatus: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.status),
-          ownerArea: s.ownerArea,
+          onOwnerArea: onOwnerArea,
         ),
-      DeviceMode.kds => KdsPlaceholderPage(outletName: reg.outlet.name, deviceName: reg.deviceName),
+      DeviceMode.kds => KdsPlaceholderPage(
+          outletName: reg.outlet.name,
+          deviceName: reg.deviceName,
+          onOwnerArea: onOwnerArea,
+        ),
     };
   }
 
@@ -304,13 +354,13 @@ class PosApp extends StatelessWidget {
     SalesRepository? sales,
     Stream<SyncSnapshot> Function()? syncStatus,
     Stream<OutletPricing> Function()? pricingUpdates,
-    OwnerArea? ownerArea,
+    void Function(BuildContext context)? onOwnerArea,
   }) {
     return BlocProvider(
       create: (_) => PinLoginCubit(directory: cashiers ?? cashierDirectory, verifier: pins ?? pinVerifier)..load(),
       child: PinLoginPage(
         openShift: sales?.watchOpenShift(),
-        onOwnerArea: ownerArea == null ? null : (context) => _openOwnerArea(context, ownerArea),
+        onOwnerArea: onOwnerArea,
         onLoggedIn: (context, cashier) {
           final navigator = Navigator.of(context);
           // Kembali ke layar PIN dan membuang semua layar kasir sebelumnya.
@@ -323,7 +373,7 @@ class PosApp extends StatelessWidget {
                       sales: sales,
                       syncStatus: syncStatus,
                       pricingUpdates: pricingUpdates,
-                      ownerArea: ownerArea),
+                      onOwnerArea: onOwnerArea),
                 ),
                 (_) => false,
               );

@@ -8,6 +8,9 @@ abstract interface class DeviceAuth {
   /// diganti. Melempar bila gagal; pemanggil boleh mengabaikan saat offline karena
   /// login PIN dan order tetap jalan tanpa server.
   Future<void> ensureSignedIn(DeviceCredentials credentials);
+
+  /// Menghapus sesi akun perangkat (saat perangkat dilepas).
+  Future<void> signOut();
 }
 
 class SupabaseDeviceAuth implements DeviceAuth {
@@ -21,6 +24,9 @@ class SupabaseDeviceAuth implements DeviceAuth {
     if (current != null && current.email == credentials.email) return;
     await _client.auth.signInWithPassword(email: credentials.email, password: credentials.password);
   }
+
+  @override
+  Future<void> signOut() => _client.auth.signOut();
 }
 
 /// Untuk tes / mode demo.
@@ -35,4 +41,7 @@ class InMemoryDeviceAuth implements DeviceAuth {
     if (offline) throw Exception('offline');
     signedInEmail = credentials.email;
   }
+
+  @override
+  Future<void> signOut() async => signedInEmail = null;
 }

@@ -7,9 +7,12 @@ import 'outlet_repository.dart';
 
 /// Daftar Cabang milik tenant owner yang login.
 class OutletListPage extends StatelessWidget {
-  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.onDailySales, this.title = 'Pilih Cabang'});
+  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.onDailySales, this.footer, this.title = 'Pilih Cabang'});
 
   final String title;
+
+  /// Selalu terlihat di bawah daftar, mis. pengaturan perangkat ini.
+  final Widget? footer;
 
   final void Function(BuildContext context, Outlet outlet) onSelected;
 
@@ -35,6 +38,7 @@ class OutletListPage extends StatelessWidget {
           ),
         ],
       ),
+      bottomNavigationBar: footer == null ? null : SafeArea(child: footer!),
       body: BlocBuilder<OutletListCubit, OutletListState>(
         builder: (context, state) {
           switch (state.status) {

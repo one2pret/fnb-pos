@@ -20,6 +20,8 @@ import 'package:fnb_pos/features/outlets/outlet_repository.dart';
 import 'package:fnb_pos/features/owner_login/owner_auth_repository.dart';
 import 'package:fnb_pos/features/pin_login/pin_login_repository.dart';
 import 'package:fnb_pos/features/sales/sales_repository.dart';
+import 'package:fnb_pos/features/shift_monitor/shift_monitor_repository.dart';
+import 'package:fnb_pos/features/staff_pin/staff_repository.dart';
 import 'package:fnb_pos/sync/sync_session.dart';
 import 'package:fnb_pos/sync/sync_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -176,6 +178,65 @@ void main() {
       ));
       await tester.pumpAndSettle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$name-09-laporan.png'));
+    });
+
+    testWidgets('lepas perangkat $name', (tester) async {
+      tester.view.physicalSize = size * 2;
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      const outlet = Outlet(id: 'o', tenantId: 't', name: sampleOutletName, pricing: sampleOutletPricing);
+      await tester.pumpWidget(PosApp(
+        outletName: sampleOutletName,
+        outletPricing: sampleOutletPricing,
+        menuRepository: const InMemoryMenuRepository(sampleMenu),
+        cashierDirectory: const InMemoryCashierDirectory(sampleCashiers),
+        pinVerifier: const InMemoryPinVerifier(samplePins),
+        server: ServerServices(
+          ownerAuth: InMemoryOwnerAuthRepository(const {}),
+          outlets: InMemoryOutletRepository(const [outlet]),
+          devices: InMemoryDeviceRegistry(),
+          deviceStore: InMemoryDeviceRegistrationStore(),
+          deviceAuth: InMemoryDeviceAuth(),
+          openSync: (_) async => SyncSession(
+            menu: const InMemoryMenuRepository(sampleMenu),
+            cashiers: const InMemoryCashierDirectory(sampleCashiers),
+            pins: const InMemoryPinVerifier(samplePins),
+            sales: InMemorySalesRepository(),
+            status: const Stream.empty(),
+            hasPendingUploads: () async => true,
+          ),
+          ownerArea: OwnerArea(
+            auth: InMemoryOwnerAuthRepository(const {'owner@contoh.test': 'data-contoh'}),
+            outlets: InMemoryOutletRepository(const [outlet]),
+            staff: InMemoryStaffRepository(const []),
+            shifts: InMemoryShiftMonitorRepository(),
+            dailySales: InMemoryDailySalesRepository(),
+            devices: InMemoryDeviceRevoker(),
+          ),
+        ),
+        registration: const DeviceRegistration(
+          deviceId: 'd-1',
+          deviceName: 'Kasir 1',
+          mode: DeviceMode.pos,
+          outlet: outlet,
+          credentials: DeviceCredentials(email: 'device-d-1@devices.invalid', password: 'x'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> tapKey(String key) async {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+
+      await tapKey('owner-area');
+      await tester.enterText(find.byKey(const Key('owner-email')), 'owner@contoh.test');
+      await tester.enterText(find.byKey(const Key('owner-password')), 'data-contoh');
+      await tapKey('owner-login-submit');
+      await expectLater(find.byType(PosApp), matchesGoldenFile('out/$name-10-owner.png'));
+      await tapKey('detach-device');
+      await tapKey('confirm-detach');
+      await expectLater(find.byType(PosApp), matchesGoldenFile('out/$name-11-lepas-ditolak.png'));
     });
   }
 }

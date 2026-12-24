@@ -49,6 +49,45 @@ abstract interface class DeviceRegistry {
   });
 }
 
+/// Mencabut perangkat di server: jatah kuota kembali dan akun perangkat langsung kehilangan akses.
+abstract interface class DeviceRevoker {
+  /// Melempar [DeviceRegistrationFailure] bila gagal. Aman diulang.
+  Future<void> revoke(String deviceId);
+}
+
+/// RLS hanya mengizinkan owner/manager Cabang perangkat itu.
+class SupabaseDeviceRevoker implements DeviceRevoker {
+  SupabaseDeviceRevoker(this._client);
+
+  final SupabaseClient _client;
+
+  @override
+  Future<void> revoke(String deviceId) async {
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = await _client.from('devices').update({'is_active': false}).eq('id', deviceId).select('id');
+    } on PostgrestException catch (e) {
+      throw DeviceRegistrationFailure(reasonForDeviceError(code: e.code, message: e.message));
+    } catch (_) {
+      throw const DeviceRegistrationFailure(DeviceRegistrationFailureReason.network);
+    }
+    // Ditolak RLS tidak menghasilkan galat, hanya 0 baris.
+    if (rows.isEmpty) throw const DeviceRegistrationFailure(DeviceRegistrationFailureReason.forbidden);
+  }
+}
+
+/// Untuk tes.
+class InMemoryDeviceRevoker implements DeviceRevoker {
+  DeviceRegistrationFailureReason? failWith;
+  final List<String> revoked = [];
+
+  @override
+  Future<void> revoke(String deviceId) async {
+    if (failWith case final reason?) throw DeviceRegistrationFailure(reason);
+    revoked.add(deviceId);
+  }
+}
+
 /// Memanggil Edge Function `register-device` dengan sesi owner/manager yang sedang login.
 /// Aplikasi tidak lagi menulis tabel `devices` langsung.
 class SupabaseDeviceRegistry implements DeviceRegistry {

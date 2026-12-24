@@ -115,6 +115,9 @@ class PowerSyncSync {
 
   static const _keyName = 'fnb_pos.local_db_key.v1';
 
+  /// Satu database per jalannya aplikasi; dipakai lagi bila perangkat dilepas lalu didaftarkan ulang.
+  static PowerSyncDatabase? _shared;
+
   /// Membuka database lokal (kunci enkripsi acak, disimpan di secure storage) dan mulai sinkron.
   /// Membuka database tidak butuh internet; sinkron berjalan sendiri saat sinyal ada.
   static Future<PowerSyncSync> open({
@@ -123,6 +126,12 @@ class PowerSyncSync {
     required DeviceRegistration device,
     FlutterSecureStorage storage = const FlutterSecureStorage(),
   }) async {
+    final db = _shared ??= await _openDatabase(storage);
+    unawaited(db.connect(connector: SupabasePowerSyncConnector(client, endpoint, device.credentials)));
+    return PowerSyncSync._(db, device);
+  }
+
+  static Future<PowerSyncDatabase> _openDatabase(FlutterSecureStorage storage) async {
     var key = await storage.read(key: _keyName);
     if (key == null || key.isEmpty) {
       key = '${newUuidV4()}${newUuidV4()}';
@@ -136,8 +145,7 @@ class PowerSyncSync {
       encryption: EncryptionOptions(key: key),
     );
     await db.initialize();
-    unawaited(db.connect(connector: SupabasePowerSyncConnector(client, endpoint, device.credentials)));
-    return PowerSyncSync._(db, device);
+    return db;
   }
 
   MenuRepository get menu => PowerSyncMenuRepository(db);
@@ -149,6 +157,8 @@ class PowerSyncSync {
         pins: SyncedPinVerifier(db),
         sales: PowerSyncSalesRepository(db, device),
         pricing: watchOutletPricing(db, device.outlet.id),
+        hasPendingUploads: () => hasPendingUploads(db),
+        wipe: db.disconnectAndClear,
       );
 
   /// Status baru dikirim saat koneksi berubah atau ada Shift/Order yang disimpan.
@@ -181,6 +191,9 @@ class PowerSyncSync {
     return out.stream;
   }
 }
+
+/// Antrean kirim masih berisi Shift/Order.
+Future<bool> hasPendingUploads(PowerSyncDatabase db) async => (await db.getUploadQueueStats()).count > 0;
 
 /// Pengaturan hitung Cabang dari SQLite lokal. Tidak mengirim apa pun selama baris Cabang belum
 /// tersinkron, sehingga nilai saat pendaftaran perangkat tetap dipakai.

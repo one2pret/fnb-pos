@@ -131,6 +131,20 @@ void main() {
     expect(await sales.receipt('tidak-ada'), isNull);
   });
 
+  test('lepas perangkat: ada antrean kirim terdeteksi, lalu semua data lokal terhapus', () async {
+    expect(await hasPendingUploads(db), isFalse);
+    await sales.openShift(cashierId: 'u-1', openingCash: 0);
+    final no = await sell(30000);
+    expect(await hasPendingUploads(db), isTrue);
+    await db.disconnectAndClear();
+    expect(await hasPendingUploads(db), isFalse);
+    expect(await sales.watchOpenShift().first, isNull);
+    expect(await sales.receipt(no), isNull);
+    // Database yang sama dipakai lagi setelah perangkat didaftarkan ulang.
+    await sales.openShift(cashierId: 'u-1', openingCash: 5000);
+    expect((await sales.watchOpenShift().first)!.openingCash, 5000);
+  });
+
   test('pengaturan pajak Cabang dibaca dari data tersinkron dan mengikuti perubahan', () async {
     final seen = <List<Object>>[];
     final sub = watchOutletPricing(db, 'o-1').listen((p) => seen
