@@ -170,6 +170,13 @@ const syncSchema = Schema([
     Column.integer('price'),
     Column.text('created_at'),
   ]),
+  // Catatan kas milik perangkat (id = id pembayaran). Tidak pernah disentuh sinkron, supaya Selisih Kas
+  // tetap benar walau baris `payments` hilang dari perangkat setelah terkirim.
+  Table.localOnly('cash_entries', [
+    Column.text('shift_id'),
+    Column.text('order_id'),
+    Column.integer('amount'),
+  ]),
   // Urutan nomor struk per hari; tidak pernah dikirim.
   Table.localOnly('receipt_counters', [
     Column.integer('last'),
