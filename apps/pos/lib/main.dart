@@ -5,6 +5,7 @@ import 'app/app.dart';
 import 'app/isolated_client.dart';
 import 'app/sample_data.dart';
 import 'app/supabase_config.dart';
+import 'features/daily_sales/daily_sales_repository.dart';
 import 'features/device/device_auth.dart';
 import 'features/device/device_registration.dart';
 import 'features/device/device_registry.dart';
@@ -45,11 +46,13 @@ Future<void> main() async {
       deviceAuth: SupabaseDeviceAuth(client),
       staff: SupabaseStaffRepository(client),
       shifts: SupabaseShiftMonitorRepository(client),
+      dailySales: SupabaseDailySalesRepository(client),
       ownerArea: OwnerArea(
         auth: SupabaseOwnerAuthRepository(ownerClient),
         outlets: SupabaseOutletRepository(ownerClient),
         staff: SupabaseStaffRepository(ownerClient),
         shifts: SupabaseShiftMonitorRepository(ownerClient),
+        dailySales: SupabaseDailySalesRepository(ownerClient),
       ),
       // Dibuka sekali per jalannya aplikasi; tanpa POWERSYNC_URL → menu contoh.
       openSync: powerSyncUrl.isEmpty

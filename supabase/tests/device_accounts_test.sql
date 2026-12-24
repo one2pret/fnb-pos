@@ -229,6 +229,9 @@ select pg_temp.expect_count('perangkat tenant lain tidak melihat produk Kopi Per
   $q$select 1 from public.products where name = 'Nasi Goreng'$q$, 0);
 select pg_temp.expect_count('ringkasan shift tidak bocor ke tenant lain',
   $q$select 1 from public.shift_overview('eeeeeeee-0000-0000-0001-000000000001')$q$, 0);
+select pg_temp.expect_count('laporan harian tidak bocor ke tenant lain',
+  $q$select 1 where (public.daily_sales('eeeeeeee-0000-0000-0001-000000000001', (now() at time zone 'Asia/Jakarta')::date)
+      ->> 'order_count')::int > 0$q$, 0);
 select pg_temp.expect_count('perangkat tenant lain tidak melihat shift Dago',
   $q$select 1 from public.shifts$q$, 0);
 reset role;
@@ -250,6 +253,14 @@ select pg_temp.expect_count('ringkasan shift: tunai tanpa void, QRIS menunggu di
 select public.verify_static_qris('eeeeeeee-0000-0000-0009-000000000002');
 select pg_temp.expect_count('manager menandai dana QRIS sudah masuk',
   $q$select 1 from public.shift_overview('eeeeeeee-0000-0000-0001-000000000001') where qris_pending_count = 0 and qris_sales = 29700$q$, 1);
+select pg_temp.expect_count('laporan harian: tanpa order void, tunai dan QRIS terpisah, produk dijumlahkan',
+  $q$select 1 from public.daily_sales('eeeeeeee-0000-0000-0001-000000000001', (now() at time zone 'Asia/Jakarta')::date) r
+      where r @> '{"order_count": 2, "subtotal": 54000, "tax": 5400, "grand_total": 59400, "cash": 29700, "qris": 29700,
+                   "qris_pending": 0, "void_count": 1, "void_total": 29700}'
+        and r -> 'products' = '[{"name": "Nasi Goreng", "qty": 1, "amount": 27000}]'$q$, 1);
+select pg_temp.expect_count('laporan harian: hari lain kosong',
+  $q$select 1 from public.daily_sales('eeeeeeee-0000-0000-0001-000000000001', (now() at time zone 'Asia/Jakarta')::date - 1) r
+      where r @> '{"order_count": 0, "grand_total": 0, "void_count": 0, "products": []}'$q$, 1);
 update public.devices set is_active = false where id = 'eeeeeeee-0000-0000-0005-000000000001';
 select pg_temp.ok('manager tetap bisa mencabut perangkat (is_active = false)');
 reset role;

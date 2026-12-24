@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fnb_pos/app/app.dart';
 import 'package:fnb_pos/app/sample_data.dart';
+import 'package:fnb_pos/features/daily_sales/daily_sales_repository.dart';
 import 'package:fnb_pos/features/device/device_auth.dart';
 import 'package:fnb_pos/features/device/device_registration.dart';
 import 'package:fnb_pos/features/device/device_registry.dart';
@@ -310,6 +311,7 @@ void main() {
           outlets: InMemoryOutletRepository(const [_dago]),
           staff: InMemoryStaffRepository(const []),
           shifts: InMemoryShiftMonitorRepository(),
+          dailySales: InMemoryDailySalesRepository(),
         ),
       ),
       registration: const DeviceRegistration(

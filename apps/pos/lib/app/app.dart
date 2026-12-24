@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/daily_sales/daily_sales_page.dart';
+import '../features/daily_sales/daily_sales_repository.dart';
 import '../features/device/device_auth.dart';
 import '../features/sales/open_shift_page.dart';
 import '../features/sales/order_history_page.dart';
@@ -47,6 +49,7 @@ class ServerServices {
     this.openSync,
     this.staff,
     this.shifts,
+    this.dailySales,
     this.ownerArea,
   });
 
@@ -68,6 +71,9 @@ class ServerServices {
   /// Pantau Shift (owner/manager, butuh internet). null = tombol tidak tampil.
   final ShiftMonitorRepository? shifts;
 
+  /// Laporan harian (owner/manager, butuh internet). null = tombol tidak tampil.
+  final DailySalesRepository? dailySales;
+
   /// Akses owner/manager dari perangkat yang SUDAH terdaftar. Sesinya terpisah dari akun perangkat,
   /// supaya sinkron dan pengiriman transaksi kasir tidak terganggu. null = tombol tidak tampil.
   final OwnerArea? ownerArea;
@@ -75,12 +81,19 @@ class ServerServices {
 
 /// Layanan untuk owner/manager di perangkat kasir; sesi hanya di memori, hilang saat keluar.
 class OwnerArea {
-  const OwnerArea({required this.auth, required this.outlets, required this.staff, required this.shifts});
+  const OwnerArea({
+    required this.auth,
+    required this.outlets,
+    required this.staff,
+    required this.shifts,
+    required this.dailySales,
+  });
 
   final OwnerAuthRepository auth;
   final OutletRepository outlets;
   final StaffRepository staff;
   final ShiftMonitorRepository shifts;
+  final DailySalesRepository dailySales;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -169,6 +182,10 @@ class PosApp extends StatelessWidget {
                         ShiftMonitorPage(outletId: outlet.id, outletName: outlet.name, repository: s.shifts!),
                   ),
                 ),
+        onDailySales: switch (s.dailySales) {
+          null => null,
+          final repository => (context, outlet) => _openDailySales(context, outlet, repository),
+        },
         onSignOut: (context) async {
           final navigator = Navigator.of(context);
           await s.ownerAuth.signOut();
@@ -210,6 +227,12 @@ class PosApp extends StatelessWidget {
     );
   }
 
+  void _openDailySales(BuildContext context, Outlet outlet, DailySalesRepository repository) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => DailySalesPage(outletId: outlet.id, outletName: outlet.name, repository: repository),
+    ));
+  }
+
   void _openOwnerArea(BuildContext context, OwnerArea area) {
     void monitor(BuildContext context, Outlet outlet) => Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -234,6 +257,7 @@ class PosApp extends StatelessWidget {
                   title: 'Owner / Manager',
                   onSelected: monitor,
                   onMonitorShifts: monitor,
+                  onDailySales: (context, outlet) => _openDailySales(context, outlet, area.dailySales),
                   onManagePins: (context, outlet) => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => BlocProvider(
                       create: (_) => StaffPinCubit(repository: area.staff, outlet: outlet)..load(),

@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fnb_pos/app/app.dart';
 import 'package:fnb_pos/app/sample_data.dart';
+import 'package:fnb_pos/app/theme.dart';
+import 'package:fnb_pos/features/daily_sales/daily_sales_page.dart';
+import 'package:fnb_pos/features/daily_sales/daily_sales_repository.dart';
 import 'package:fnb_pos/features/device/device_auth.dart';
 import 'package:fnb_pos/features/device/device_registration.dart';
 import 'package:fnb_pos/features/device/device_registry.dart';
@@ -137,6 +140,42 @@ void main() {
       await shot('riwayat');
       await tapKey('receipt-order-2');
       await shot('struk-salinan-void');
+    });
+
+    testWidgets('laporan harian $name', (tester) async {
+      tester.view.physicalSize = size * 2;
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: buildPosTheme(),
+        home: DailySalesPage(
+          outletId: 'o',
+          outletName: sampleOutletName,
+          clock: () => DateTime(2026, 12, 24, 20),
+          repository: InMemoryDailySalesRepository({
+            DateTime(2026, 12, 24): const DailySales(
+              orderCount: 2,
+              subtotal: 80000,
+              serviceCharge: 4000,
+              tax: 8400,
+              rounding: 0,
+              grandTotal: 92400,
+              cash: 75100,
+              qris: 17300,
+              qrisPending: 17300,
+              voidCount: 1,
+              voidTotal: 17300,
+              products: [
+                (name: 'Nasi Goreng', qty: 2, amount: 50000),
+                (name: 'Mie Ayam', qty: 2, amount: 30000),
+              ],
+            ),
+          }),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$name-09-laporan.png'));
     });
   }
 }
