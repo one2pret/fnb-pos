@@ -79,7 +79,15 @@ class _OrderPageState extends State<OrderPage> {
           if ((widget.sales, widget.onLogout) case (final sales?, final onLogout?))
             PopupMenuButton<void Function()>(
               key: const Key('shift-menu'),
-              tooltip: 'Menu shift',
+              tooltip: 'Riwayat, void, tutup shift',
+              // Bertulisan: ikon titik tiga saja tidak ditemukan saat UAT.
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [Text('Menu'), Icon(Icons.arrow_drop_down)],
+                ),
+              ),
               onSelected: (action) {
                 // Keranjang berisi akan hilang bila pindah layar.
                 if (!context.read<CartCubit>().state.isEmpty) {

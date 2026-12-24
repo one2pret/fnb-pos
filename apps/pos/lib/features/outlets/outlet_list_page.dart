@@ -7,7 +7,9 @@ import 'outlet_repository.dart';
 
 /// Daftar Cabang milik tenant owner yang login.
 class OutletListPage extends StatelessWidget {
-  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts});
+  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.title = 'Pilih Cabang'});
+
+  final String title;
 
   final void Function(BuildContext context, Outlet outlet) onSelected;
 
@@ -21,7 +23,7 @@ class OutletListPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pilih Cabang'),
+        title: Text(title),
         actions: [
           TextButton.icon(
             key: const Key('owner-sign-out'),

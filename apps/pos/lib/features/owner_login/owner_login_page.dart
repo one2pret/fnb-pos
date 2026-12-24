@@ -31,7 +31,10 @@ String ownerLoginMessage(OwnerLoginState state) {
 
 /// Layar login owner/manager dengan email (butuh internet).
 class OwnerLoginPage extends StatefulWidget {
-  const OwnerLoginPage({super.key, required this.onLoggedIn});
+  const OwnerLoginPage({super.key, required this.onLoggedIn, this.onCancel});
+
+  /// Kembali ke layar kasir. null = tombol kembali tidak tampil.
+  final void Function(BuildContext context)? onCancel;
 
   final void Function(BuildContext context) onLoggedIn;
 
@@ -63,6 +66,9 @@ class _OwnerLoginPageState extends State<OwnerLoginPage> {
       builder: (context, state) {
         final busy = state.isSubmitting;
         return Scaffold(
+          appBar: widget.onCancel == null
+              ? null
+              : AppBar(leading: BackButton(onPressed: () => widget.onCancel!(context))),
           body: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),

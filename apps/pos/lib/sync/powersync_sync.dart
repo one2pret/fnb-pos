@@ -7,6 +7,7 @@ import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app/uuid.dart';
+import '../features/device/device_auth.dart';
 import '../features/device/device_registration.dart';
 import '../features/order/menu_repository.dart';
 import 'crud_uploader.dart';
@@ -20,13 +21,22 @@ import 'sync_state.dart';
 /// Kredensial PowerSync = token sesi Supabase milik AKUN PERANGKAT (ADR-0006).
 /// Sync Streams menyaring data berdasarkan akun ini. Tidak ada kunci rahasia di aplikasi.
 class SupabasePowerSyncConnector extends PowerSyncBackendConnector {
-  SupabasePowerSyncConnector(this._client, this._endpoint);
+  SupabasePowerSyncConnector(this._client, this._endpoint, this._credentials);
 
   final SupabaseClient _client;
   final String _endpoint;
+  final DeviceCredentials? _credentials;
+
+  /// Sesi bisa hilang atau tertimpa akun lain (web: tab lain login owner). Pastikan kembali ke
+  /// akun perangkat sebelum sinkron, supaya Order tidak pernah terkirim atas nama owner.
+  Future<void> _ensureDeviceSession() async {
+    final credentials = _credentials;
+    if (credentials != null) await SupabaseDeviceAuth(_client).ensureSignedIn(credentials);
+  }
 
   @override
   Future<PowerSyncCredentials?> fetchCredentials() async {
+    await _ensureDeviceSession();
     var session = _client.auth.currentSession;
     if (session == null) return null;
     if (session.isExpired) {
@@ -56,6 +66,7 @@ class SupabasePowerSyncConnector extends PowerSyncBackendConnector {
     while (true) {
       final tx = await database.getNextCrudTransaction();
       if (tx == null) return;
+      await _ensureDeviceSession();
       await uploadOps([
         for (final e in tx.crud)
           if (e.op == UpdateType.delete)
@@ -124,7 +135,7 @@ class PowerSyncSync {
       encryption: EncryptionOptions(key: key),
     );
     await db.initialize();
-    unawaited(db.connect(connector: SupabasePowerSyncConnector(client, endpoint)));
+    unawaited(db.connect(connector: SupabasePowerSyncConnector(client, endpoint, device.credentials)));
     return PowerSyncSync._(db, device);
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,6 +47,7 @@ class ServerServices {
     this.openSync,
     this.staff,
     this.shifts,
+    this.ownerArea,
   });
 
   final OwnerAuthRepository ownerAuth;
@@ -64,6 +67,20 @@ class ServerServices {
 
   /// Pantau Shift (owner/manager, butuh internet). null = tombol tidak tampil.
   final ShiftMonitorRepository? shifts;
+
+  /// Akses owner/manager dari perangkat yang SUDAH terdaftar. Sesinya terpisah dari akun perangkat,
+  /// supaya sinkron dan pengiriman transaksi kasir tidak terganggu. null = tombol tidak tampil.
+  final OwnerArea? ownerArea;
+}
+
+/// Layanan untuk owner/manager di perangkat kasir; sesi hanya di memori, hilang saat keluar.
+class OwnerArea {
+  const OwnerArea({required this.auth, required this.outlets, required this.staff, required this.shifts});
+
+  final OwnerAuthRepository auth;
+  final OutletRepository outlets;
+  final StaffRepository staff;
+  final ShiftMonitorRepository shifts;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -193,6 +210,46 @@ class PosApp extends StatelessWidget {
     );
   }
 
+  void _openOwnerArea(BuildContext context, OwnerArea area) {
+    void monitor(BuildContext context, Outlet outlet) => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                ShiftMonitorPage(outletId: outlet.id, outletName: outlet.name, repository: area.shifts),
+          ),
+        );
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BlocProvider(
+        create: (_) => OwnerLoginCubit(auth: area.auth),
+        child: OwnerLoginPage(
+          onCancel: (context) => Navigator.of(context).pop(),
+          onLoggedIn: (context) => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+            // Keluar lewat tombol mana pun (termasuk tombol kembali HP) menghapus sesi owner.
+            builder: (_) => PopScope<void>(
+              onPopInvokedWithResult: (didPop, _) {
+                if (didPop) unawaited(area.auth.signOut().catchError((Object _) {}));
+              },
+              child: BlocProvider(
+                create: (_) => OutletListCubit(repository: area.outlets)..load(),
+                child: OutletListPage(
+                  title: 'Owner / Manager',
+                  onSelected: monitor,
+                  onMonitorShifts: monitor,
+                  onManagePins: (context, outlet) => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => BlocProvider(
+                      create: (_) => StaffPinCubit(repository: area.staff, outlet: outlet)..load(),
+                      child: const StaffPinPage(),
+                    ),
+                  )),
+                  onSignOut: (context) => Navigator.of(context).pop(),
+                ),
+              ),
+            ),
+          )),
+        ),
+      ),
+    ));
+  }
+
   Widget _registeredHome(DeviceRegistration reg, ServerServices s) {
     final open = s.openSync;
     final session = open?.call(reg);
@@ -205,6 +262,7 @@ class PosApp extends StatelessWidget {
           pins: session == null ? null : LazyPinVerifier(session.then((x) => x.pins)),
           sales: session == null ? null : LazySalesRepository(session.then((x) => x.sales)),
           syncStatus: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.status),
+          ownerArea: s.ownerArea,
         ),
       DeviceMode.kds => KdsPlaceholderPage(outletName: reg.outlet.name, deviceName: reg.deviceName),
     };
@@ -220,18 +278,20 @@ class PosApp extends StatelessWidget {
     PinVerifier? pins,
     SalesRepository? sales,
     Stream<SyncSnapshot> Function()? syncStatus,
+    OwnerArea? ownerArea,
   }) {
     return BlocProvider(
       create: (_) => PinLoginCubit(directory: cashiers ?? cashierDirectory, verifier: pins ?? pinVerifier)..load(),
       child: PinLoginPage(
         openShift: sales?.watchOpenShift(),
+        onOwnerArea: ownerArea == null ? null : (context) => _openOwnerArea(context, ownerArea),
         onLoggedIn: (context, cashier) {
           final navigator = Navigator.of(context);
           // Kembali ke layar PIN dan membuang semua layar kasir sebelumnya.
           void logout() => navigator.pushAndRemoveUntil(
                 MaterialPageRoute<void>(
                   builder: (_) => _cashierFlow(name, pricing,
-                      menu: menu, cashiers: cashiers, pins: pins, sales: sales, syncStatus: syncStatus),
+                      menu: menu, cashiers: cashiers, pins: pins, sales: sales, syncStatus: syncStatus, ownerArea: ownerArea),
                 ),
                 (_) => false,
               );

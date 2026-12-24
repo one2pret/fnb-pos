@@ -9,7 +9,10 @@ import 'pin_login_repository.dart';
 
 /// Layar 1 di mockup "Alur Kasir": pilih kasir, lalu ketik PIN 4 digit.
 class PinLoginPage extends StatelessWidget {
-  const PinLoginPage({super.key, required this.onLoggedIn, this.openShift});
+  const PinLoginPage({super.key, required this.onLoggedIn, this.openShift, this.onOwnerArea});
+
+  /// Pantau shift dan PIN staf untuk owner/manager. null = tombol tidak tampil.
+  final void Function(BuildContext context)? onOwnerArea;
 
   /// Shift yang masih terbuka di perangkat ini. null = mode demo (penanda tidak tampil).
   final Stream<OpenShift?>? openShift;
@@ -39,7 +42,7 @@ class PinLoginPage extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _CashierList(state: state, openShift: openShift, compact: true),
+                          _CashierList(state: state, openShift: openShift, onOwnerArea: onOwnerArea, compact: true),
                           const SizedBox(height: 16),
                           _PinPad(state: state, compact: true),
                         ],
@@ -53,7 +56,7 @@ class PinLoginPage extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: _CashierList(state: state, openShift: openShift)),
+                    Expanded(child: _CashierList(state: state, openShift: openShift, onOwnerArea: onOwnerArea)),
                     const SizedBox(width: 48),
                     SizedBox(width: 400, child: _PinPad(state: state)),
                   ],
@@ -68,7 +71,9 @@ class PinLoginPage extends StatelessWidget {
 }
 
 class _CashierList extends StatelessWidget {
-  const _CashierList({required this.state, this.openShift, this.compact = false});
+  const _CashierList({required this.state, this.openShift, this.onOwnerArea, this.compact = false});
+
+  final void Function(BuildContext context)? onOwnerArea;
 
   final Stream<OpenShift?>? openShift;
 
@@ -149,6 +154,16 @@ class _CashierList extends StatelessWidget {
               ),
           ],
         ),
+        if (onOwnerArea case final open?)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: TextButton.icon(
+              key: const Key('owner-area'),
+              onPressed: () => open(context),
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              label: const Text('Owner / Manager: pantau shift'),
+            ),
+          ),
       ],
     );
   }
