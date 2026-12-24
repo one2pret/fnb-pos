@@ -159,7 +159,15 @@ class PinLoginCubit extends Cubit<PinLoginState> {
     if (digits.length < pinLength) return;
 
     emit(state.copyWith(status: PinLoginStatus.verifying));
-    final ok = await _verifier.verify(selected.userId, digits);
+    final bool ok;
+    try {
+      ok = await _verifier.verify(selected.userId, digits);
+    } on PinLockedException catch (e) {
+      if (!isClosed) {
+        emit(state.copyWith(digits: '', failedAttempts: 0, lockedUntil: e.until, status: PinLoginStatus.locked));
+      }
+      return;
+    }
     // Staf dicabut saat PIN diperiksa, atau layar sudah ditutup.
     if (isClosed || state.status != PinLoginStatus.verifying) return;
     if (ok) {

@@ -136,6 +136,42 @@ select pg_temp.expect_fail('pembayaran susulan ke order lunas ditolak (tidak bis
      ('eeeeeeee-0000-0000-0000-000000000001','eeeeeeee-0000-0000-0001-000000000001','eeeeeeee-0000-0000-0007-000000000001',
       'eeeeeeee-0000-0000-0006-000000000001','cash','succeeded',29700,29700,0)$q$, 'order_not_open');
 
+-- QRIS statis (menunggu dicek) dan order tunai yang di-void ------------------------
+insert into public.orders (id, tenant_id, outlet_id, shift_id, device_id, receipt_no, order_type, status,
+    tax_bps, prices_include_tax, service_charge_bps, tax_on_service, rounding_unit, subtotal, order_discount,
+    discounted_subtotal, service_charge, tax_base, tax, total_before_rounding, rounding, grand_total) values
+  ('eeeeeeee-0000-0000-0007-000000000002', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+   'eeeeeeee-0000-0000-0006-000000000001', 'eeeeeeee-0000-0000-0005-000000000001', 'EEEEEE-20261222-0002', 'takeaway', 'open',
+   1000, false, 0, true, 0, 27000, 0, 27000, 0, 27000, 2700, 29700, 0, 29700);
+insert into public.payments (id, tenant_id, outlet_id, order_id, shift_id, method, status, amount, tendered, change_due) values
+  ('eeeeeeee-0000-0000-0009-000000000002', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+   'eeeeeeee-0000-0000-0007-000000000002', 'eeeeeeee-0000-0000-0006-000000000001', 'qris_static', 'needs_verification', 29700, null, null);
+update public.orders set status = 'paid', paid_at = now() where id = 'eeeeeeee-0000-0000-0007-000000000002';
+insert into public.orders (id, tenant_id, outlet_id, shift_id, device_id, receipt_no, order_type, status,
+    tax_bps, prices_include_tax, service_charge_bps, tax_on_service, rounding_unit, subtotal, order_discount,
+    discounted_subtotal, service_charge, tax_base, tax, total_before_rounding, rounding, grand_total) values
+  ('eeeeeeee-0000-0000-0007-000000000003', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+   'eeeeeeee-0000-0000-0006-000000000001', 'eeeeeeee-0000-0000-0005-000000000001', 'EEEEEE-20261222-0003', 'takeaway', 'open',
+   1000, false, 0, true, 0, 27000, 0, 27000, 0, 27000, 2700, 29700, 0, 29700);
+insert into public.payments (id, tenant_id, outlet_id, order_id, shift_id, method, status, amount, tendered, change_due) values
+  ('eeeeeeee-0000-0000-0009-000000000003', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+   'eeeeeeee-0000-0000-0007-000000000003', 'eeeeeeee-0000-0000-0006-000000000001', 'cash', 'succeeded', 29700, 29700, 0);
+update public.orders set status = 'paid', paid_at = now() where id = 'eeeeeeee-0000-0000-0007-000000000003';
+select pg_temp.expect_fail('void dengan persetujuan kasir ditolak',
+  $q$insert into public.order_voids (id, tenant_id, outlet_id, order_id, reason, approved_by) values
+     ('eeeeeeee-0000-0000-000a-000000000003', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+      'eeeeeeee-0000-0000-0007-000000000003', 'salah input', '55555555-0000-0000-0000-000000000003')$q$, 'void_requires_manager');
+insert into public.order_voids (id, tenant_id, outlet_id, order_id, reason, approved_by) values
+     ('eeeeeeee-0000-0000-000a-000000000003', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+      'eeeeeeee-0000-0000-0007-000000000003', 'salah input', '55555555-0000-0000-0000-000000000002')
+  on conflict (id) do nothing;
+insert into public.order_voids (id, tenant_id, outlet_id, order_id, reason, approved_by) values
+     ('eeeeeeee-0000-0000-000a-000000000003', 'eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0001-000000000001',
+      'eeeeeeee-0000-0000-0007-000000000003', 'salah input', '55555555-0000-0000-0000-000000000002')
+  on conflict (id) do nothing;
+select pg_temp.expect_count('void disetujui manager tersimpan sekali walau dikirim dua kali',
+  $q$select 1 from public.order_voids$q$, 1);
+
 update public.shifts set status = 'closed', expected_cash = 129700, counted_cash = 129000, cash_difference = -700,
     close_note = 'receh kurang', closed_at = now() where id = 'eeeeeeee-0000-0000-0006-000000000001';
 select pg_temp.expect_count('perangkat menutup shift dengan selisih kas',
@@ -191,6 +227,8 @@ select pg_temp.expect_count('perangkat tenant lain hanya melihat produknya sendi
   $q$select 1 from public.products where name = 'Produk Tenant Lain'$q$, 1);
 select pg_temp.expect_count('perangkat tenant lain tidak melihat produk Kopi Perangkat',
   $q$select 1 from public.products where name = 'Nasi Goreng'$q$, 0);
+select pg_temp.expect_count('ringkasan shift tidak bocor ke tenant lain',
+  $q$select 1 from public.shift_overview('eeeeeeee-0000-0000-0001-000000000001')$q$, 0);
 select pg_temp.expect_count('perangkat tenant lain tidak melihat shift Dago',
   $q$select 1 from public.shifts$q$, 0);
 reset role;
@@ -205,6 +243,13 @@ select pg_temp.expect_fail('manager tidak bisa mengisi auth_user_id saat mendaft
      ('eeeeeeee-0000-0000-0000-000000000001','eeeeeeee-0000-0000-0001-000000000001','Curang','55555555-0000-0000-0000-000000000005')$q$, '42501');
 select pg_temp.expect_fail('manager tidak bisa mengubah auth_user_id perangkat',
   $q$update public.devices set auth_user_id = '55555555-0000-0000-0000-000000000005' where id = 'eeeeeeee-0000-0000-0005-000000000001'$q$, '42501');
+select pg_temp.expect_count('ringkasan shift: tunai tanpa void, QRIS menunggu dicek, jumlah order dan void',
+  $q$select 1 from public.shift_overview('eeeeeeee-0000-0000-0001-000000000001')
+      where status = 'closed' and cashier_name = 'Kasir Dago' and cash_sales = 29700 and qris_sales = 29700
+        and qris_pending_count = 1 and order_count = 2 and void_count = 1 and expected_cash = 129700$q$, 1);
+select public.verify_static_qris('eeeeeeee-0000-0000-0009-000000000002');
+select pg_temp.expect_count('manager menandai dana QRIS sudah masuk',
+  $q$select 1 from public.shift_overview('eeeeeeee-0000-0000-0001-000000000001') where qris_pending_count = 0 and qris_sales = 29700$q$, 1);
 update public.devices set is_active = false where id = 'eeeeeeee-0000-0000-0005-000000000001';
 select pg_temp.ok('manager tetap bisa mencabut perangkat (is_active = false)');
 reset role;

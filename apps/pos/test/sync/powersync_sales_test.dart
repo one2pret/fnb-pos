@@ -9,6 +9,8 @@ import 'package:fnb_pos/features/outlets/outlet_repository.dart';
 import 'package:fnb_pos/features/sales/sales_repository.dart';
 import 'package:fnb_pos/sync/powersync_sales.dart';
 import 'package:fnb_pos/sync/sync_schema.dart';
+import 'package:fnb_pos/sync/synced_staff.dart';
+import 'package:fnb_pos/features/pin_login/pin_login_repository.dart';
 import 'package:powersync/powersync.dart';
 
 const _pricing = OutletPricing(taxBps: 1000);
@@ -37,14 +39,15 @@ void main() {
     await dir.delete(recursive: true);
   });
 
-  Future<String> sell(int price) async {
+  Future<String> sell(int price, {PaymentMethod method = PaymentMethod.cash}) async {
     final cart = CartCubit(pricing: _pricing)..add(MenuItem(id: 'p', categoryId: 'c', name: 'Nasi', price: price));
-    final receipt = await sales.savePaidCashOrder(PaidCashOrder(
+    final receipt = await sales.savePaidOrder(PaidOrder(
       lines: cart.state.lines,
       orderType: OrderType.dineIn,
       pricing: _pricing,
       totals: cart.state.totals,
-      tendered: 100000,
+      method: method,
+      tendered: method == PaymentMethod.cash ? 100000 : null,
     ));
     await cart.close();
     return receipt;
@@ -82,5 +85,61 @@ void main() {
 
   test('tanpa shift terbuka, order ditolak', () async {
     await expectLater(sell(10000), throwsA(isA<NoOpenShiftException>()));
+  });
+
+  test('QRIS dan void: hanya tunai yang tidak di-void masuk hitungan laci', () async {
+    await sales.openShift(cashierId: 'u-1', openingCash: 100000);
+    await sell(10000);
+    await sell(20000, method: PaymentMethod.qrisStatic);
+    await sell(30000);
+    final orders = await sales.watchOrders().first;
+    expect(orders.map((o) => '${o.method.label} ${o.grandTotal} ${o.items}'),
+        ['Tunai 33000 1× Nasi', 'QRIS 22000 1× Nasi', 'Tunai 11000 1× Nasi']);
+
+    await sales.voidOrder(orderId: orders.first.id, reason: 'salah input', approvedBy: 'u-bos');
+    final s = await sales.currentShiftSummary();
+    expect([s.cashSales, s.qrisSales, s.orderCount, s.voidCount], [11000, 22000, 2, 1]);
+    expect((await sales.watchOrders().first).first.voidReason, 'salah input');
+    await expectLater(sales.voidOrder(orderId: orders.first.id, reason: 'x', approvedBy: 'u-bos'),
+        throwsA(isA<OrderNotVoidableException>()));
+
+    // Yang masuk antrean kirim: tepat satu void, dengan penyetujunya.
+    final crud = <CrudEntry>[];
+    await for (final tx in db.getCrudTransactions()) {
+      crud.addAll(tx.crud);
+    }
+    final voids = crud.where((e) => e.table == 'order_voids').toList();
+    expect(voids.single.opData?['approved_by'], 'u-bos');
+    final qris = crud.singleWhere((e) => e.table == 'payments' && e.opData?['method'] == 'qris_static');
+    expect(qris.opData?['status'], 'needs_verification');
+    expect(qris.opData?.containsKey('tendered'), isFalse);
+    expect(crud.any((e) => const {'local_receipts', 'cash_entries', 'pin_locks'}.contains(e.table)), isFalse);
+
+    final cash = await sales.closeShift(countedCash: 111000);
+    expect(cash.cashDifference, 0);
+  });
+
+  test('order dari versi lama (tanpa catatan lokal) tetap tampil dan bisa di-void', () async {
+    await sales.openShift(cashierId: 'u-1', openingCash: 0);
+    await sell(10000);
+    await db.execute('DELETE FROM local_receipts');
+    final old = (await sales.watchOrders().first).single;
+    await sales.voidOrder(orderId: old.id, reason: 'batal', approvedBy: 'u-bos');
+    final s = await sales.currentShiftSummary();
+    expect([s.cashSales, s.orderCount, s.voidCount], [0, 0, 1]);
+  });
+
+  test('kunci salah PIN bertahan walau aplikasi dibuka ulang, lalu lepas setelah 5 menit', () async {
+    var now = DateTime(2026, 12, 24, 10);
+    for (var i = 0; i < 4; i++) {
+      expect(await SyncedPinVerifier(db, now: () => now).verify('u-1', '0000'), isFalse);
+    }
+    await expectLater(
+        SyncedPinVerifier(db, now: () => now).verify('u-1', '0000'), throwsA(isA<PinLockedException>()));
+    await expectLater(
+        SyncedPinVerifier(db, now: () => now).verify('u-1', '0000'), throwsA(isA<PinLockedException>()));
+    expect(await SyncedPinVerifier(db, now: () => now).verify('u-2', '0000'), isFalse, reason: 'staf lain tidak ikut');
+    now = now.add(const Duration(minutes: 6));
+    expect(await SyncedPinVerifier(db, now: () => now).verify('u-1', '0000'), isFalse);
   });
 }

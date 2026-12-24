@@ -9,8 +9,8 @@ typedef TableRow = ({String table, Map<String, Object?> values});
 /// Menyusun baris database untuk satu Order lunas, dengan urutan yang diwajibkan server
 /// (migrasi 0003): order 'open' → baris → modifier → pembayaran. Setelah itu order diubah
 /// ke 'paid' oleh pemanggil. Boolean ditulis 0/1 (SQLite).
-List<TableRow> rowsForPaidCashOrder({
-  required PaidCashOrder order,
+List<TableRow> rowsForPaidOrder({
+  required PaidOrder order,
   required String orderId,
   required String receiptNo,
   required String tenantId,
@@ -90,7 +90,7 @@ List<TableRow> rowsForPaidCashOrder({
   }
   // Order Rp0 (semua produk gratis) tidak punya pembayaran; server mewajibkan amount > 0.
   if (t.grandTotal > 0) {
-    final change = calculateCashChange(amountDue: t.grandTotal, amountReceived: order.tendered);
+    final tendered = order.tendered;
     rows.add((
       table: 'payments',
       values: {
@@ -98,11 +98,14 @@ List<TableRow> rowsForPaidCashOrder({
         ...scope,
         'order_id': orderId,
         'shift_id': shiftId,
-        'method': 'cash',
-        'status': 'succeeded',
+        'method': order.method.dbValue,
+        // QRIS statis tidak bisa dipastikan aplikasi: manager mencocokkan dengan mutasi rekening.
+        'status': order.method == PaymentMethod.cash ? 'succeeded' : 'needs_verification',
         'amount': t.grandTotal,
-        'tendered': order.tendered,
-        'change_due': change.change,
+        if (order.method == PaymentMethod.cash && tendered != null) ...{
+          'tendered': tendered,
+          'change_due': calculateCashChange(amountDue: t.grandTotal, amountReceived: tendered).change,
+        },
         'created_at': at,
       },
     ));

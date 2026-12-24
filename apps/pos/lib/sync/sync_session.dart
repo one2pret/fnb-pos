@@ -69,7 +69,7 @@ class LazySalesRepository implements SalesRepository {
       (await _inner).openShift(cashierId: cashierId, openingCash: openingCash);
 
   @override
-  Future<String> savePaidCashOrder(PaidCashOrder order) async => (await _inner).savePaidCashOrder(order);
+  Future<String> savePaidOrder(PaidOrder order) async => (await _inner).savePaidOrder(order);
 
   @override
   Future<ShiftSummary> currentShiftSummary() async => (await _inner).currentShiftSummary();
@@ -77,4 +77,11 @@ class LazySalesRepository implements SalesRepository {
   @override
   Future<ShiftCash> closeShift({required int countedCash, String note = ''}) async =>
       (await _inner).closeShift(countedCash: countedCash, note: note);
+
+  @override
+  Stream<List<SoldOrder>> watchOrders() => Stream.fromFuture(_inner).asyncExpand((r) => r.watchOrders());
+
+  @override
+  Future<void> voidOrder({required String orderId, required String reason, required String approvedBy}) async =>
+      (await _inner).voidOrder(orderId: orderId, reason: reason, approvedBy: approvedBy);
 }

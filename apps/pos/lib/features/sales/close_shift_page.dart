@@ -166,6 +166,8 @@ class _CloseShiftPageState extends State<CloseShiftPage> {
     final diff = cash.cashDifference;
     return [
       _row('Order lunas', '${summary.orderCount}'),
+      if (summary.voidCount > 0) _row('Order di-void', '${summary.voidCount}'),
+      if (summary.qrisSales > 0) _row('QRIS (tidak masuk laci)', formatRupiah(summary.qrisSales, symbol: true)),
       _row('Modal awal', formatRupiah(summary.openingCash, symbol: true)),
       _row('Penjualan tunai', formatRupiah(summary.cashSales, symbol: true)),
       const Divider(),

@@ -157,7 +157,7 @@ class PowerSyncSync {
       onListen: () {
         subs
           ..add(db.statusStream.listen((_) => push()))
-          ..add(db.onChange(const ['shifts', 'orders'], triggerImmediately: true).listen((_) => push()));
+          ..add(db.onChange(const ['shifts', 'orders', 'local_receipts'], triggerImmediately: true).listen((_) => push()));
       },
       onCancel: () async {
         for (final s in subs) {

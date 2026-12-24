@@ -24,6 +24,7 @@ class OrderPage extends StatefulWidget {
     this.syncStatus,
     this.sales,
     this.onLogout,
+    this.onHistory,
   });
 
   final String outletName;
@@ -38,6 +39,9 @@ class OrderPage extends StatefulWidget {
 
   /// Kembali ke layar PIN. null = menu shift tidak tampil (mode demo).
   final VoidCallback? onLogout;
+
+  /// Membuka riwayat order Shift ini.
+  final void Function(BuildContext context)? onHistory;
 
   @override
   State<OrderPage> createState() => _OrderPageState();
@@ -87,6 +91,8 @@ class _OrderPageState extends State<OrderPage> {
                 action();
               },
               itemBuilder: (_) => [
+                if (widget.onHistory case final onHistory?)
+                  PopupMenuItem(onTap: () => onHistory(context), child: const Text('Riwayat & void')),
                 PopupMenuItem(value: onLogout, child: const Text('Kunci layar')),
                 PopupMenuItem(
                   value: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -396,6 +402,26 @@ class _CartPanel extends StatelessWidget {
   }
 }
 
+Future<String> _simpan(
+  SalesRepository sales,
+  CartCubit cubit,
+  CartState cart,
+  PaymentMethod method,
+  int? tendered,
+) async {
+  final receiptNo = await sales.savePaidOrder(PaidOrder(
+    lines: cart.lines,
+    orderType: cart.orderType,
+    pricing: cubit.pricing,
+    totals: cart.totals,
+    method: method,
+    tendered: tendered,
+  ));
+  // Langsung dikosongkan: menekan "kembali" tidak boleh menagih order yang sama lagi.
+  cubit.clear();
+  return receiptNo;
+}
+
 Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? sales) {
   // Isi keranjang dibekukan saat layar bayar dibuka: yang disimpan = yang ditagihkan.
   final cart = cubit.state;
@@ -405,18 +431,8 @@ Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? 
         amountDue: cart.totals.grandTotal,
         save: sales == null
             ? null
-            : (tendered) async {
-                final receiptNo = await sales.savePaidCashOrder(PaidCashOrder(
-                  lines: cart.lines,
-                  orderType: cart.orderType,
-                  pricing: cubit.pricing,
-                  totals: cart.totals,
-                  tendered: tendered,
-                ));
-                // Langsung dikosongkan: menekan "kembali" tidak boleh menagih order yang sama lagi.
-                cubit.clear();
-                return receiptNo;
-              },
+            : (tendered) => _simpan(sales, cubit, cart, PaymentMethod.cash, tendered),
+        saveQris: sales == null ? null : () => _simpan(sales, cubit, cart, PaymentMethod.qrisStatic, null),
         onSelesai: () {
           cubit.clear();
           navigator.pop();

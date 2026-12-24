@@ -54,7 +54,7 @@ class PowerSyncSalesRepository implements SalesRepository {
   }
 
   @override
-  Future<String> savePaidCashOrder(PaidCashOrder order) {
+  Future<String> savePaidOrder(PaidOrder order) {
     return _db.writeTransaction((tx) async {
       final shift = await tx.getOptional(_openShiftSql, [_device.deviceId]);
       if (shift == null) throw const NoOpenShiftException();
@@ -79,7 +79,7 @@ class PowerSyncSalesRepository implements SalesRepository {
 
       final receiptNo = formatReceiptNo(deviceCode: code, date: now, sequence: sequence);
       final orderId = newUuidV4();
-      final rows = rowsForPaidCashOrder(
+      final rows = rowsForPaidOrder(
         order: order,
         orderId: orderId,
         receiptNo: receiptNo,
@@ -93,14 +93,91 @@ class PowerSyncSalesRepository implements SalesRepository {
       for (final row in rows) {
         final insert = _insert(row.table, row.values);
         await tx.execute(insert.sql, insert.args);
-        if (row.table == 'payments') {
+        if (row.table == 'payments' && order.method == PaymentMethod.cash) {
           await tx.execute('INSERT INTO cash_entries (id, shift_id, order_id, amount) VALUES (?, ?, ?, ?)',
               [row.values['id'], row.values['shift_id'], row.values['order_id'], row.values['amount']]);
         }
       }
       await tx.execute("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ?",
           [now.toUtc().toIso8601String(), orderId]);
+      await tx.execute(
+        'INSERT INTO local_receipts (id, shift_id, receipt_no, method, grand_total, items, created_at) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [
+          orderId,
+          shift['id'],
+          receiptNo,
+          order.method.dbValue,
+          order.totals.grandTotal,
+          order.itemsSummary,
+          now.toUtc().toIso8601String(),
+        ],
+      );
       return receiptNo;
+    });
+  }
+
+  /// Order tersinkron tanpa catatan lokal hanya berasal dari versi aplikasi sebelum riwayat ada,
+  /// yang semuanya tunai.
+  static const _historySql = '''
+SELECT r.id AS id, r.receipt_no AS receipt_no, r.method AS method, r.grand_total AS grand_total,
+       r.items AS items, r.created_at AS created_at, r.void_reason AS void_reason
+  FROM local_receipts r WHERE r.shift_id = ?
+UNION ALL
+SELECT o.id, o.receipt_no, 'cash', o.grand_total, '', o.created_at, NULL
+  FROM orders o WHERE o.shift_id = ? AND o.status = 'paid' AND o.id NOT IN (SELECT id FROM local_receipts)
+ORDER BY receipt_no DESC''';
+
+  @override
+  Stream<List<SoldOrder>> watchOrders() => _db
+          .onChange(const ['shifts', 'orders', 'local_receipts'], triggerImmediately: true)
+          .asyncMap((_) async {
+        final shift = await _db.getOptional(_openShiftSql, [_device.deviceId]);
+        if (shift == null) return const <SoldOrder>[];
+        return [
+          for (final r in await _db.getAll(_historySql, [shift['id'], shift['id']]))
+            SoldOrder(
+              id: r['id'] as String,
+              receiptNo: r['receipt_no'] as String,
+              grandTotal: r['grand_total'] as int,
+              method: PaymentMethod.fromDb(r['method']),
+              at: DateTime.tryParse('${r['created_at']}') ?? DateTime.now(),
+              items: (r['items'] as String?) ?? '',
+              voidReason: r['void_reason'] as String?,
+            ),
+        ];
+      });
+
+  @override
+  Future<void> voidOrder({required String orderId, required String reason, required String approvedBy}) {
+    return _db.writeTransaction((tx) async {
+      final shift = await tx.getOptional(_openShiftSql, [_device.deviceId]);
+      if (shift == null) throw const OrderNotVoidableException();
+      final matches = [
+        for (final r in await tx.getAll(_historySql, [shift['id'], shift['id']]))
+          if (r['id'] == orderId && r['void_reason'] == null) r,
+      ];
+      if (matches.isEmpty) throw const OrderNotVoidableException();
+      final o = matches.single;
+      final insert = _insert('order_voids', {
+        'id': newUuidV4(),
+        'tenant_id': _device.outlet.tenantId,
+        'outlet_id': _device.outlet.id,
+        'order_id': orderId,
+        'reason': reason,
+        'approved_by': approvedBy,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await tx.execute(insert.sql, insert.args);
+      final known = await tx.getOptional('SELECT id FROM local_receipts WHERE id = ?', [orderId]);
+      if (known == null) {
+        await tx.execute(
+          'INSERT INTO local_receipts (id, shift_id, receipt_no, method, grand_total, items, created_at) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [orderId, shift['id'], o['receipt_no'], o['method'], o['grand_total'], o['items'], o['created_at']],
+        );
+      }
+      await tx.execute('UPDATE local_receipts SET void_reason = ? WHERE id = ?', [reason, orderId]);
     });
   }
 
@@ -109,20 +186,29 @@ class PowerSyncSalesRepository implements SalesRepository {
   static const _summarySql = '''
 SELECT s.id AS id, s.opening_cash AS opening_cash,
   (SELECT coalesce(sum(amount), 0) FROM (
-    SELECT e.id, e.amount FROM cash_entries e WHERE e.shift_id = s.id
+    SELECT e.id, e.order_id, e.amount FROM cash_entries e WHERE e.shift_id = s.id
     UNION
-    SELECT p.id, p.amount FROM payments p
-      WHERE p.shift_id = s.id AND p.method = 'cash' AND p.status = 'succeeded')) AS cash_sales,
+    SELECT p.id, p.order_id, p.amount FROM payments p
+      WHERE p.shift_id = s.id AND p.method = 'cash' AND p.status = 'succeeded')
+    WHERE order_id NOT IN (SELECT id FROM local_receipts WHERE void_reason IS NOT NULL)) AS cash_sales,
+  (SELECT coalesce(sum(r.grand_total), 0) FROM local_receipts r
+    WHERE r.shift_id = s.id AND r.method = 'qris_static' AND r.void_reason IS NULL) AS qris_sales,
   (SELECT count(*) FROM (
     SELECT e.order_id AS id FROM cash_entries e WHERE e.shift_id = s.id
     UNION
-    SELECT o.id FROM orders o WHERE o.shift_id = s.id AND o.status = 'paid')) AS order_count
+    SELECT r.id FROM local_receipts r WHERE r.shift_id = s.id
+    UNION
+    SELECT o.id FROM orders o WHERE o.shift_id = s.id AND o.status = 'paid')
+    WHERE id NOT IN (SELECT id FROM local_receipts WHERE void_reason IS NOT NULL)) AS order_count,
+  (SELECT count(*) FROM local_receipts r WHERE r.shift_id = s.id AND r.void_reason IS NOT NULL) AS void_count
 FROM shifts s WHERE s.device_id = ? AND s.status = 'open' LIMIT 1''';
 
   static ShiftSummary _summary(Map<String, Object?> row) => ShiftSummary(
         openingCash: row['opening_cash'] as int,
         cashSales: row['cash_sales'] as int,
+        qrisSales: row['qris_sales'] as int,
         orderCount: row['order_count'] as int,
+        voidCount: row['void_count'] as int,
       );
 
   @override
