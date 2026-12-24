@@ -1,0 +1,45 @@
+name: Layar UAT
+
+# Merender layar kasir dengan data contoh menjadi gambar, untuk diperiksa mata tanpa login.
+# Hasil terbaru per branch ada di branch `uat-layar` (selalu satu commit, tanpa riwayat).
+# Tidak memakai artifact karena kuota penyimpanan Actions terbatas.
+on:
+  pull_request:
+    paths:
+      - "apps/pos/**"
+      - "packages/core/**"
+      - ".github/workflows/layar-uat.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: layar-uat
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  layar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+        working-directory: apps/pos
+      - run: flutter test tool/screenshots/uat_screens_test.dart --update-goldens
+        working-directory: apps/pos
+      - name: Simpan ke branch uat-layar
+        env:
+          SOURCE: ${{ github.head_ref || github.ref_name }}
+        run: |
+          mkdir "$RUNNER_TEMP/layar"
+          cp apps/pos/tool/screenshots/out/*.png "$RUNNER_TEMP/layar/"
+          cd "$RUNNER_TEMP/layar"
+          printf 'Layar UAT dari branch %s, commit %s\n' "$SOURCE" "$GITHUB_SHA" > README.md
+          git init -q -b uat-layar
+          git -c user.name=github-actions -c user.email=actions@github.com add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Layar UAT: $SOURCE"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" uat-layar

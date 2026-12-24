@@ -44,14 +44,6 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test --reporter expanded
-      # Gambar layar dengan data contoh, untuk diperiksa mata tanpa login (unduh dari halaman run).
-      - name: Tangkapan layar UAT
-        run: flutter test tool/screenshots/uat_screens_test.dart --update-goldens
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tangkapan-layar-uat
-          path: apps/pos/tool/screenshots/out/*.png
-          retention-days: 14
 
   database:
     name: Migrasi + RLS (Postgres 16)
