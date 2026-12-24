@@ -37,7 +37,8 @@ class _DailySalesPageState extends State<DailySalesPage> {
   }
 
   void _show(DateTime day) {
-    final next = widget.repository.salesOn(widget.outletId, day);
+    // Kegagalan ditampilkan FutureBuilder; bisa terjadi sebelum layar sempat digambar ulang.
+    final next = widget.repository.salesOn(widget.outletId, day)..ignore();
     setState(() {
       _day = day;
       _sales = next;
