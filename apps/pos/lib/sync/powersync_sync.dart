@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:fnb_core/fnb_core.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:powersync/powersync.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -147,6 +148,7 @@ class PowerSyncSync {
         cashiers: SyncedCashierDirectory(db),
         pins: SyncedPinVerifier(db),
         sales: PowerSyncSalesRepository(db, device),
+        pricing: watchOutletPricing(db, device.outlet.id),
       );
 
   /// Status baru dikirim saat koneksi berubah atau ada Shift/Order yang disimpan.
@@ -179,6 +181,20 @@ class PowerSyncSync {
     return out.stream;
   }
 }
+
+/// Pengaturan hitung Cabang dari SQLite lokal. Tidak mengirim apa pun selama baris Cabang belum
+/// tersinkron, sehingga nilai saat pendaftaran perangkat tetap dipakai.
+Stream<OutletPricing> watchOutletPricing(PowerSyncDatabase db, String outletId) => db
+    .onChange(const ['outlets'], triggerImmediately: true)
+    .asyncMap((_) => db.getOptional('SELECT * FROM outlets WHERE id = ?', [outletId]))
+    .where((row) => row != null && row['tax_bps'] != null)
+    .map((row) => OutletPricing(
+          taxBps: row!['tax_bps'] as int,
+          pricesIncludeTax: row['prices_include_tax'] == 1,
+          serviceChargeBps: (row['service_charge_bps'] as int?) ?? 0,
+          taxOnService: row['tax_on_service'] != 0,
+          roundingUnit: (row['rounding_unit'] as int?) ?? 0,
+        ));
 
 /// Menu dari SQLite lokal; ikut berubah setiap ada data baru masuk dari sinkron.
 class PowerSyncMenuRepository implements MenuRepository {

@@ -14,6 +14,7 @@ class SyncSession {
     required this.cashiers,
     required this.pins,
     required this.sales,
+    this.pricing = const Stream.empty(),
   });
 
   final MenuRepository menu;
@@ -21,6 +22,9 @@ class SyncSession {
   final CashierDirectory cashiers;
   final PinVerifier pins;
   final SalesRepository sales;
+
+  /// Pajak, service, dan pembulatan Cabang; berubah saat owner mengubahnya di server.
+  final Stream<OutletPricing> pricing;
 }
 
 /// Menu yang sumbernya baru siap nanti (database lokal sedang dibuka).

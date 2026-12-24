@@ -8,6 +8,7 @@ import 'package:fnb_pos/features/order/menu_repository.dart';
 import 'package:fnb_pos/features/outlets/outlet_repository.dart';
 import 'package:fnb_pos/features/sales/sales_repository.dart';
 import 'package:fnb_pos/sync/powersync_sales.dart';
+import 'package:fnb_pos/sync/powersync_sync.dart';
 import 'package:fnb_pos/sync/sync_schema.dart';
 import 'package:fnb_pos/sync/synced_staff.dart';
 import 'package:fnb_pos/features/pin_login/pin_login_repository.dart';
@@ -128,6 +129,30 @@ void main() {
     expect([r.receiptNo, r.outletName, r.grandTotal, r.tendered, r.change], [no, 'Dago', 33000, 100000, 67000]);
     expect(r.items.single.name, 'Nasi');
     expect(await sales.receipt('tidak-ada'), isNull);
+  });
+
+  test('pengaturan pajak Cabang dibaca dari data tersinkron dan mengikuti perubahan', () async {
+    final seen = <List<Object>>[];
+    final sub = watchOutletPricing(db, 'o-1').listen((p) => seen
+        .add([p.taxBps, p.pricesIncludeTax, p.serviceChargeBps, p.taxOnService, p.roundingUnit]));
+    Future<void> settle(int n) async {
+      for (var i = 0; i < 100 && seen.length < n; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
+
+    await settle(1);
+    expect(seen, isEmpty, reason: 'belum tersinkron: nilai pendaftaran tetap dipakai');
+    await db.execute(
+      'INSERT INTO outlets (id, tax_bps, prices_include_tax, service_charge_bps, tax_on_service, rounding_unit) '
+      "VALUES ('o-1', 1000, 0, 500, 1, 100), ('o-lain', 0, 0, 0, 0, 0)",
+    );
+    await settle(1);
+    expect(seen.last, [1000, false, 500, true, 100]);
+    await db.execute("UPDATE outlets SET tax_bps = 1100, prices_include_tax = 1, tax_on_service = 0 WHERE id = 'o-1'");
+    await settle(2);
+    expect(seen.last, [1100, true, 500, false, 100]);
+    await sub.cancel();
   });
 
   test('order dari versi lama (tanpa catatan lokal) tetap tampil dan bisa di-void', () async {

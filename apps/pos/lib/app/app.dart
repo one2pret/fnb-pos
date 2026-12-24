@@ -261,6 +261,7 @@ class PosApp extends StatelessWidget {
           cashiers: session == null ? null : LazyCashierDirectory(session.then((x) => x.cashiers)),
           pins: session == null ? null : LazyPinVerifier(session.then((x) => x.pins)),
           sales: session == null ? null : LazySalesRepository(session.then((x) => x.sales)),
+          pricingUpdates: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.pricing),
           syncStatus: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.status),
           ownerArea: s.ownerArea,
         ),
@@ -278,6 +279,7 @@ class PosApp extends StatelessWidget {
     PinVerifier? pins,
     SalesRepository? sales,
     Stream<SyncSnapshot> Function()? syncStatus,
+    Stream<OutletPricing> Function()? pricingUpdates,
     OwnerArea? ownerArea,
   }) {
     return BlocProvider(
@@ -291,7 +293,13 @@ class PosApp extends StatelessWidget {
           void logout() => navigator.pushAndRemoveUntil(
                 MaterialPageRoute<void>(
                   builder: (_) => _cashierFlow(name, pricing,
-                      menu: menu, cashiers: cashiers, pins: pins, sales: sales, syncStatus: syncStatus, ownerArea: ownerArea),
+                      menu: menu,
+                      cashiers: cashiers,
+                      pins: pins,
+                      sales: sales,
+                      syncStatus: syncStatus,
+                      pricingUpdates: pricingUpdates,
+                      ownerArea: ownerArea),
                 ),
                 (_) => false,
               );
@@ -299,7 +307,7 @@ class PosApp extends StatelessWidget {
           MaterialPageRoute<void>(
             builder: (_) {
               final order = BlocProvider(
-                create: (_) => CartCubit(pricing: pricing),
+                create: (_) => CartCubit(pricing: pricing, pricingUpdates: pricingUpdates?.call()),
                 child: OrderPage(
                   outletName: name,
                   cashierName: cashier.name,

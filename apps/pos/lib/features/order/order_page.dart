@@ -423,7 +423,7 @@ Future<String> _simpan(
   final receiptNo = await sales.savePaidOrder(PaidOrder(
     lines: cart.lines,
     orderType: cart.orderType,
-    pricing: cubit.pricing,
+    pricing: cart.pricing,
     totals: cart.totals,
     method: method,
     tendered: tendered,

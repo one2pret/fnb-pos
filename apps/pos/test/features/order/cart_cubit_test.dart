@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:fnb_pos/features/order/cart_cubit.dart';
@@ -67,5 +69,25 @@ void main() {
       ..add(nasiGoreng)
       ..clear();
     expect(cart.state.isEmpty, isTrue);
+  });
+
+  test('pajak Cabang berubah saat keranjang berisi: dihitung ulang, salinan lama tidak berubah', () async {
+    final updates = StreamController<OutletPricing>(sync: true);
+    final c = CartCubit(pricing: const OutletPricing(taxBps: 1000), pricingUpdates: updates.stream)..add(nasiGoreng);
+    final before = c.state;
+    expect(before.totals.grandTotal, 27500);
+
+    updates.add(const OutletPricing(taxBps: 1000, serviceChargeBps: 1000, taxOnService: false));
+    expect(c.state.lines.single.item.id, nasiGoreng.id);
+    expect(c.state.totals.grandTotal, 30000);
+    expect(c.state.pricing.serviceChargeBps, 1000);
+    // Layar bayar memakai state saat dibuka: angka dan pengaturannya tetap sepasang.
+    expect([before.totals.grandTotal, before.pricing.serviceChargeBps], [27500, 0]);
+
+    updates.addError(Exception('database sibuk'));
+    expect(c.state.totals.grandTotal, 30000);
+    await c.close();
+    expect(updates.hasListener, isFalse);
+    await updates.close();
   });
 }
