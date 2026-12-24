@@ -136,7 +136,7 @@ class _Report extends StatelessWidget {
         _Section(title: 'Uang masuk', rows: [
           ('Tunai', rp(s.cash)),
           ('QRIS', rp(s.qris)),
-          if (s.qrisPending > 0) ('QRIS belum dicek', rp(s.qrisPending)),
+          if (s.qrisPending > 0) ('Dari QRIS, belum dicek', rp(s.qrisPending)),
         ]),
         _Section(title: 'Rincian', rows: [
           ('Produk', rp(s.subtotal)),

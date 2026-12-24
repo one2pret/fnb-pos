@@ -45,7 +45,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kamis, 31 Des 2026'), findsOneWidget);
     expect(find.text(formatRupiah(59400, symbol: true)), findsOneWidget);
-    expect(find.text('QRIS belum dicek'), findsOneWidget);
+    expect(find.text('Dari QRIS, belum dicek'), findsOneWidget);
     expect(find.text('Di-void (1 order)'), findsOneWidget);
     expect(find.text('2× Nasi Goreng'), findsOneWidget);
     expect(find.text('Service'), findsNothing);
