@@ -9,7 +9,13 @@ class Cashier {
 
   /// Label peran untuk UI, mis. "Kasir" atau "Manager".
   final String roleLabel;
+
+  /// Boleh menyetujui void.
+  bool get canApprove => roleLabel == managerRoleLabel;
 }
+
+/// Label peran manager di layar PIN.
+const managerRoleLabel = 'Manager';
 
 /// Sumber daftar kasir. Implementasi nyata membaca SQLite lokal (PowerSync) — tiket #8.
 abstract interface class CashierDirectory {
@@ -58,4 +64,10 @@ class Argon2PinVerifier implements PinVerifier {
     if (hash == null) return false;
     return verifyPinHash(pin, hash);
   }
+}
+
+/// Staf ini terkunci sementara karena terlalu banyak PIN salah.
+class PinLockedException implements Exception {
+  const PinLockedException(this.until);
+  final DateTime until;
 }

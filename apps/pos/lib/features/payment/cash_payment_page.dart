@@ -2,26 +2,30 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../sales/sales_repository.dart';
 import 'cash_payment_cubit.dart';
 
 /// Layar 3 di mockup "Alur Kasir": bayar tunai dan kembalian.
 /// [onSelesai] dipanggil setelah kasir menekan "Selesai" pada layar kembalian —
 /// pemanggil yang memutuskan langkah berikutnya (kembali ke order baru).
 class CashPaymentPage extends StatelessWidget {
-  const CashPaymentPage({super.key, required this.amountDue, required this.onSelesai, this.save});
+  const CashPaymentPage({super.key, required this.amountDue, required this.onSelesai, this.save, this.saveQris});
 
   final int amountDue;
 
   /// Menyimpan Order lunas (uang diterima → nomor struk). null = mode demo.
   final Future<String> Function(int tendered)? save;
+
+  /// Menyimpan Order yang dibayar QRIS statis. null = pilihan QRIS tidak tampil.
+  final Future<String> Function()? saveQris;
   final VoidCallback onSelesai;
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => CashPaymentCubit(amountDue: amountDue, save: save),
+      create: (_) => CashPaymentCubit(amountDue: amountDue, save: save, saveQris: saveQris),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Bayar Tunai')),
+        appBar: AppBar(title: Text(saveQris == null ? 'Bayar Tunai' : 'Pembayaran')),
         body: BlocBuilder<CashPaymentCubit, CashPaymentState>(
           builder: (context, state) {
             return state.paid ? _ReceiptView(state: state, onSelesai: onSelesai) : const _InputView();
@@ -58,7 +62,8 @@ class _InputViewState extends State<_InputView> {
     final theme = Theme.of(context);
     return BlocBuilder<CashPaymentCubit, CashPaymentState>(
       builder: (context, state) {
-        final sufficient = state.change.isSufficient;
+        final qris = state.method == PaymentMethod.qrisStatic;
+        final sufficient = qris || state.change.isSufficient;
         return _Centered(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -71,6 +76,25 @@ class _InputViewState extends State<_InputView> {
                   style: theme.textTheme.displaySmall,
                 ),
                 const SizedBox(height: 24),
+                if (context.read<CashPaymentCubit>().saveQris != null) ...[
+                  SegmentedButton<PaymentMethod>(
+                    key: const Key('payment-method'),
+                    segments: [
+                      for (final m in PaymentMethod.values) ButtonSegment(value: m, label: Text(m.label)),
+                    ],
+                    selected: {state.method},
+                    onSelectionChanged: (s) => context.read<CashPaymentCubit>().selectMethod(s.single),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+                if (qris)
+                  Text(
+                    'Minta pelanggan memindai stiker QRIS dan mengisi nominal di atas. Lihat bukti bayar di HP '
+                    'pelanggan sebelum menekan tombol di bawah. Manager akan mencocokkan dananya nanti.',
+                    key: const Key('qris-instructions'),
+                    style: theme.textTheme.bodyLarge,
+                  )
+                else ...[
                 TextField(
                   key: const Key('amount-received-field'),
                   controller: _controller,
@@ -114,10 +138,11 @@ class _InputViewState extends State<_InputView> {
                     ),
                   ],
                 ),
+                ],
                 if (state.saveFailed) ...[
                   const SizedBox(height: 12),
                   Text(
-                    'Transaksi BELUM tersimpan. Jangan serahkan kembalian dulu; tekan Konfirmasi Bayar lagi.',
+                    'Transaksi BELUM tersimpan. Jangan serahkan kembalian atau pesanan dulu; tekan tombol di bawah lagi.',
                     key: const Key('save-failed'),
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
@@ -128,7 +153,7 @@ class _InputViewState extends State<_InputView> {
                   child: FilledButton(
                     key: const Key('confirm-payment-button'),
                     onPressed: sufficient && !state.saving ? () => context.read<CashPaymentCubit>().pay() : null,
-                    child: Text(state.saving ? 'Menyimpan…' : 'Konfirmasi Bayar', style: const TextStyle(fontSize: 18)),
+                    child: Text(state.saving ? 'Menyimpan…' : (qris ? 'Sudah dibayar' : 'Konfirmasi Bayar'), style: const TextStyle(fontSize: 18)),
                   ),
                 ),
               ],
@@ -162,9 +187,13 @@ class _ReceiptView extends StatelessWidget {
             ],
             const SizedBox(height: 24),
             _ReceiptRow(label: 'Total', amount: state.amountDue),
-            _ReceiptRow(label: 'Uang diterima', amount: state.amountReceived),
-            const Divider(height: 32),
-            _ReceiptRow(label: 'Kembalian', amount: state.change.change, emphasize: true),
+            if (state.method == PaymentMethod.qrisStatic)
+              const Text('Dibayar dengan QRIS · menunggu dicek manager', key: Key('qris-pending-note'))
+            else ...[
+              _ReceiptRow(label: 'Uang diterima', amount: state.amountReceived),
+              const Divider(height: 32),
+              _ReceiptRow(label: 'Kembalian', amount: state.change.change, emphasize: true),
+            ],
             const SizedBox(height: 24),
             SizedBox(
               height: 56,

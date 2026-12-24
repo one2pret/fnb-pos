@@ -4,11 +4,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../app/layout.dart';
 
 import 'pin_login_cubit.dart';
+import '../sales/sales_repository.dart';
 import 'pin_login_repository.dart';
 
 /// Layar 1 di mockup "Alur Kasir": pilih kasir, lalu ketik PIN 4 digit.
 class PinLoginPage extends StatelessWidget {
-  const PinLoginPage({super.key, required this.onLoggedIn});
+  const PinLoginPage({super.key, required this.onLoggedIn, this.openShift});
+
+  /// Shift yang masih terbuka di perangkat ini. null = mode demo (penanda tidak tampil).
+  final Stream<OpenShift?>? openShift;
 
   /// Dipanggil setelah PIN benar; app memutuskan layar berikutnya.
   final void Function(BuildContext context, Cashier cashier) onLoggedIn;
@@ -35,7 +39,7 @@ class PinLoginPage extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _CashierList(state: state, compact: true),
+                          _CashierList(state: state, openShift: openShift, compact: true),
                           const SizedBox(height: 16),
                           _PinPad(state: state, compact: true),
                         ],
@@ -49,7 +53,7 @@ class PinLoginPage extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: _CashierList(state: state)),
+                    Expanded(child: _CashierList(state: state, openShift: openShift)),
                     const SizedBox(width: 48),
                     SizedBox(width: 400, child: _PinPad(state: state)),
                   ],
@@ -64,10 +68,24 @@ class PinLoginPage extends StatelessWidget {
 }
 
 class _CashierList extends StatelessWidget {
-  const _CashierList({required this.state, this.compact = false});
+  const _CashierList({required this.state, this.openShift, this.compact = false});
+
+  final Stream<OpenShift?>? openShift;
 
   final PinLoginState state;
   final bool compact;
+
+  String _nameOf(String userId) {
+    for (final c in state.cashiers) {
+      if (c.userId == userId) return c.name;
+    }
+    return 'kasir lain';
+  }
+
+  static String _clock(DateTime t) {
+    final l = t.toLocal();
+    return '${l.hour.toString().padLeft(2, '0')}.${l.minute.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +96,26 @@ class _CashierList extends StatelessWidget {
         Text('Siapa yang bertugas?', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 8),
         Text('Pilih nama Anda, lalu masukkan PIN 4 digit.', style: theme.textTheme.bodyLarge),
+        if (openShift != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: StreamBuilder<OpenShift?>(
+              stream: openShift,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) return const SizedBox.shrink();
+                final shift = snapshot.data;
+                return Text(
+                  shift == null
+                      ? 'Tidak ada shift terbuka di perangkat ini.'
+                      : 'Shift terbuka: ${_nameOf(shift.cashierId)}, sejak ${_clock(shift.openedAt)}',
+                  key: const Key('open-shift-banner'),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: shift == null ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.primary,
+                  ),
+                );
+              },
+            ),
+          ),
         SizedBox(height: compact ? 16 : 24),
         if (state.cashiers.isEmpty && state.status != PinLoginStatus.loading)
           Column(

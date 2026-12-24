@@ -12,6 +12,7 @@ import 'features/order/menu_repository.dart';
 import 'features/outlets/supabase_outlet_repository.dart';
 import 'features/owner_login/supabase_owner_auth_repository.dart';
 import 'features/pin_login/pin_login_repository.dart';
+import 'features/shift_monitor/shift_monitor_repository.dart';
 import 'features/staff_pin/staff_repository.dart';
 import 'sync/powersync_sync.dart';
 import 'sync/sync_session.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
       deviceStore: store,
       deviceAuth: SupabaseDeviceAuth(client),
       staff: SupabaseStaffRepository(client),
+      shifts: SupabaseShiftMonitorRepository(client),
       // Dibuka sekali per jalannya aplikasi; tanpa POWERSYNC_URL → menu contoh.
       openSync: powerSyncUrl.isEmpty
           ? null

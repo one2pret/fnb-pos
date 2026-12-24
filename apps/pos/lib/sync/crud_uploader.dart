@@ -14,7 +14,7 @@ abstract interface class RemoteTables {
 
 /// Tabel yang boleh ditulis perangkat. Selain ini berarti bug, bukan data yang boleh dibuang diam-diam.
 const uploadableTables = {
-  'shifts', 'orders', 'order_lines', 'order_line_modifiers', 'payments',
+  'shifts', 'orders', 'order_lines', 'order_line_modifiers', 'payments', 'order_voids',
 };
 
 /// Tabel server yang punya kolom `status`.

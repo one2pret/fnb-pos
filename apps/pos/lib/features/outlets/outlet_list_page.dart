@@ -7,12 +7,14 @@ import 'outlet_repository.dart';
 
 /// Daftar Cabang milik tenant owner yang login.
 class OutletListPage extends StatelessWidget {
-  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins});
+  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts});
 
   final void Function(BuildContext context, Outlet outlet) onSelected;
 
   /// Buka layar atur PIN staf Cabang. null = tombol tidak tampil.
   final void Function(BuildContext context, Outlet outlet)? onManagePins;
+  /// Buka layar pantau Shift Cabang. null = tombol tidak tampil.
+  final void Function(BuildContext context, Outlet outlet)? onMonitorShifts;
   final void Function(BuildContext context) onSignOut;
 
   @override
@@ -54,25 +56,40 @@ class OutletListPage extends StatelessWidget {
                 itemBuilder: (context, i) {
                   final outlet = state.outlets[i];
                   return Card(
-                    child: ListTile(
-                      key: Key('outlet-${outlet.id}'),
-                      leading: const Icon(Icons.storefront),
-                      title: Text(outlet.name),
-                      subtitle: Text(outletPricingSummary(outlet.pricing)),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (onManagePins case final manage?)
-                            // Berlabel teks: ikon saja tidak dikenali saat UAT.
-                            OutlinedButton(
-                              key: Key('manage-pins-${outlet.id}'),
-                              onPressed: () => manage(context, outlet),
-                              child: const Text('PIN staf'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ListTile(
+                          key: Key('outlet-${outlet.id}'),
+                          leading: const Icon(Icons.storefront),
+                          title: Text(outlet.name),
+                          subtitle: Text(outletPricingSummary(outlet.pricing)),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => onSelected(context, outlet),
+                        ),
+                        if (onManagePins != null || onMonitorShifts != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (onMonitorShifts case final monitor?)
+                                  OutlinedButton(
+                                    key: Key('monitor-shifts-${outlet.id}'),
+                                    onPressed: () => monitor(context, outlet),
+                                    child: const Text('Pantau shift'),
+                                  ),
+                                if (onManagePins case final manage?)
+                                  OutlinedButton(
+                                    key: Key('manage-pins-${outlet.id}'),
+                                    onPressed: () => manage(context, outlet),
+                                    child: const Text('PIN staf'),
+                                  ),
+                              ],
                             ),
-                          const Icon(Icons.chevron_right),
-                        ],
-                      ),
-                      onTap: () => onSelected(context, outlet),
+                          ),
+                      ],
                     ),
                   );
                 },

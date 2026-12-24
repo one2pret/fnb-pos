@@ -69,8 +69,9 @@ void main() {
           menu: synced,
           cashiers: const InMemoryCashierDirectory([
             Cashier(userId: 'u-asli', name: 'Budi Asli', roleLabel: 'Kasir'),
+            Cashier(userId: 'u-bos', name: 'Sari Asli', roleLabel: 'Manager'),
           ]),
-          pins: const InMemoryPinVerifier({'u-asli': '4821'}),
+          pins: const InMemoryPinVerifier({'u-asli': '4821', 'u-bos': '9753'}),
           sales: sales,
           status: (() async* {
             yield SyncSnapshot(connected: true, lastSyncedAt: DateTime.now());
@@ -98,6 +99,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Staf dari data tersinkron, bukan data contoh.
+    expect(find.text('Tidak ada shift terbuka di perangkat ini.'), findsOneWidget);
     expect(find.text('Rina'), findsNothing);
     await tester.tap(find.byKey(const Key('cashier-u-asli')));
     await tester.pumpAndSettle();
@@ -154,6 +156,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nasi Goreng Server'), findsOneWidget, reason: 'keranjang kosong, hanya kartu menu');
 
+    // Order kedua dibayar QRIS: tidak meminta uang diterima.
+    await tester.tap(find.text('Nasi Goreng Server'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Bayar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('QRIS'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('amount-received-field')), findsNothing);
+    await tester.tap(find.text('Sudah dibayar'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('qris-pending-note')), findsOneWidget);
+    expect(sales.orders.last.method, PaymentMethod.qrisStatic);
+    expect(sales.orders.last.tendered, isNull);
+    await tester.tap(find.byKey(const Key('done-button')));
+    await tester.pumpAndSettle();
+
+    // Order ketiga tunai lalu di-void: butuh alasan dan PIN manager, bukan PIN kasir.
+    await tester.tap(find.text('Nasi Goreng Server'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Bayar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-payment-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('done-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shift-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Riwayat & void'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('void-order-3')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('approver-u-asli')), findsNothing, reason: 'kasir tidak boleh menyetujui');
+    await tester.enterText(find.byKey(const Key('void-reason')), 'salah input');
+    await tester.enterText(find.byKey(const Key('void-pin')), '4821');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('confirm-void')));
+    await tester.pumpAndSettle();
+    expect(find.text('PIN manager salah.'), findsOneWidget);
+    expect(sales.voidApprovedBy, isNull);
+    await tester.enterText(find.byKey(const Key('void-pin')), '9753');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('confirm-void')));
+    await tester.pumpAndSettle();
+    expect(sales.voidApprovedBy, 'u-bos');
+    expect(find.text('Di-void: salah input'), findsOneWidget);
+    expect(find.byKey(const Key('void-order-3')), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
     // Tutup Shift: angka sistem baru tampil setelah kasir menghitung; selisih wajib diberi alasan.
     await tester.tap(find.byKey(const Key('shift-menu')));
     await tester.pumpAndSettle();
@@ -164,7 +215,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('review-shift')));
     await tester.pumpAndSettle();
-    expect(find.text(formatRupiah(229700, symbol: true)), findsOneWidget); // 200.000 + 29.700
+    expect(find.text(formatRupiah(229700, symbol: true)), findsOneWidget); // 200.000 + 29.700; QRIS dan void tidak masuk laci
+    expect(find.text('Order di-void'), findsOneWidget);
+    expect(find.text('QRIS (tidak masuk laci)'), findsOneWidget);
     expect(find.text('Kurang ${formatRupiah(700, symbol: true)}'), findsOneWidget);
     await tester.tap(find.byKey(const Key('close-shift')));
     await tester.pumpAndSettle();

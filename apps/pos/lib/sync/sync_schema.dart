@@ -177,6 +177,29 @@ const syncSchema = Schema([
     Column.text('order_id'),
     Column.integer('amount'),
   ]),
+  Table.insertOnly('order_voids', [
+    Column.text('tenant_id'),
+    Column.text('outlet_id'),
+    Column.text('order_id'),
+    Column.text('reason'),
+    Column.text('approved_by'),
+    Column.text('created_at'),
+  ]),
+  // Riwayat order di perangkat (id = id order); sumber status void dan metode bayar. Tidak pernah dikirim.
+  Table.localOnly('local_receipts', [
+    Column.text('shift_id'),
+    Column.text('receipt_no'),
+    Column.text('method'),
+    Column.integer('grand_total'),
+    Column.text('items'),
+    Column.text('created_at'),
+    Column.text('void_reason'),
+  ]),
+  // Hitungan salah PIN per staf (id = user id) supaya kunci tidak hilang saat aplikasi dibuka ulang.
+  Table.localOnly('pin_locks', [
+    Column.integer('failed'),
+    Column.text('locked_until'),
+  ]),
   // Urutan nomor struk per hari; tidak pernah dikirim.
   Table.localOnly('receipt_counters', [
     Column.integer('last'),

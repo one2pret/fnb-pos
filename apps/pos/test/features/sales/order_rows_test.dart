@@ -31,8 +31,8 @@ void main() {
       ..increment(cart.state.lines.single.key);
 
     var n = 0;
-    final rows = rowsForPaidCashOrder(
-      order: PaidCashOrder(
+    final rows = rowsForPaidOrder(
+      order: PaidOrder(
         lines: cart.state.lines,
         orderType: OrderType.takeaway,
         pricing: pricing,

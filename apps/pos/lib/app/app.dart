@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/device/device_auth.dart';
 import '../features/sales/open_shift_page.dart';
+import '../features/sales/order_history_page.dart';
 import '../features/sales/sales_repository.dart';
+import '../features/shift_monitor/shift_monitor_page.dart';
+import '../features/shift_monitor/shift_monitor_repository.dart';
 import '../features/staff_pin/staff_pin_cubit.dart';
 import '../features/staff_pin/staff_pin_page.dart';
 import '../features/staff_pin/staff_repository.dart';
@@ -41,6 +44,7 @@ class ServerServices {
     required this.deviceAuth,
     this.openSync,
     this.staff,
+    this.shifts,
   });
 
   final OwnerAuthRepository ownerAuth;
@@ -57,6 +61,9 @@ class ServerServices {
 
   /// Mengatur PIN staf (owner/manager, butuh internet). null = tombol tidak tampil.
   final StaffRepository? staff;
+
+  /// Pantau Shift (owner/manager, butuh internet). null = tombol tidak tampil.
+  final ShiftMonitorRepository? shifts;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -137,6 +144,14 @@ class PosApp extends StatelessWidget {
                     ),
                   ),
                 ),
+        onMonitorShifts: s.shifts == null
+            ? null
+            : (context, outlet) => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        ShiftMonitorPage(outletId: outlet.id, outletName: outlet.name, repository: s.shifts!),
+                  ),
+                ),
         onSignOut: (context) async {
           final navigator = Navigator.of(context);
           await s.ownerAuth.signOut();
@@ -209,6 +224,7 @@ class PosApp extends StatelessWidget {
     return BlocProvider(
       create: (_) => PinLoginCubit(directory: cashiers ?? cashierDirectory, verifier: pins ?? pinVerifier)..load(),
       child: PinLoginPage(
+        openShift: sales?.watchOpenShift(),
         onLoggedIn: (context, cashier) {
           final navigator = Navigator.of(context);
           // Kembali ke layar PIN dan membuang semua layar kasir sebelumnya.
@@ -231,6 +247,17 @@ class PosApp extends StatelessWidget {
                   syncStatus: syncStatus?.call(),
                   sales: sales,
                   onLogout: sales == null ? null : logout,
+                  onHistory: sales == null
+                      ? null
+                      : (context) => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => OrderHistoryPage(
+                                sales: sales,
+                                staff: cashiers ?? cashierDirectory,
+                                pins: pins ?? pinVerifier,
+                              ),
+                            ),
+                          ),
                 ),
               );
               if (sales == null) return order;
