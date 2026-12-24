@@ -93,6 +93,10 @@ class PowerSyncSalesRepository implements SalesRepository {
       for (final row in rows) {
         final insert = _insert(row.table, row.values);
         await tx.execute(insert.sql, insert.args);
+        if (row.table == 'payments') {
+          await tx.execute('INSERT INTO cash_entries (id, shift_id, order_id, amount) VALUES (?, ?, ?, ?)',
+              [row.values['id'], row.values['shift_id'], row.values['order_id'], row.values['amount']]);
+        }
       }
       await tx.execute("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ?",
           [now.toUtc().toIso8601String(), orderId]);
@@ -100,11 +104,19 @@ class PowerSyncSalesRepository implements SalesRepository {
     });
   }
 
+  /// Gabungan catatan lokal dan data tersinkron, tanpa dobel (UNION menurut id): catatan lokal bertahan
+  /// setelah pengiriman, data tersinkron menutup kasus database lokal dibuat ulang.
   static const _summarySql = '''
 SELECT s.id AS id, s.opening_cash AS opening_cash,
-  (SELECT coalesce(sum(p.amount), 0) FROM payments p
-    WHERE p.shift_id = s.id AND p.method = 'cash' AND p.status = 'succeeded') AS cash_sales,
-  (SELECT count(*) FROM orders o WHERE o.shift_id = s.id AND o.status = 'paid') AS order_count
+  (SELECT coalesce(sum(amount), 0) FROM (
+    SELECT e.id, e.amount FROM cash_entries e WHERE e.shift_id = s.id
+    UNION
+    SELECT p.id, p.amount FROM payments p
+      WHERE p.shift_id = s.id AND p.method = 'cash' AND p.status = 'succeeded')) AS cash_sales,
+  (SELECT count(*) FROM (
+    SELECT e.order_id AS id FROM cash_entries e WHERE e.shift_id = s.id
+    UNION
+    SELECT o.id FROM orders o WHERE o.shift_id = s.id AND o.status = 'paid')) AS order_count
 FROM shifts s WHERE s.device_id = ? AND s.status = 'open' LIMIT 1''';
 
   static ShiftSummary _summary(Map<String, Object?> row) => ShiftSummary(
