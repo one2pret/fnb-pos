@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// Sementara: perangkat mode Dapur (KDS) sudah terdaftar, layar KDS-nya menyusul.
 class KdsPlaceholderPage extends StatelessWidget {
-  const KdsPlaceholderPage({super.key, required this.outletName, required this.deviceName});
+  const KdsPlaceholderPage({super.key, required this.outletName, required this.deviceName, this.onOwnerArea});
 
   final String outletName;
   final String deviceName;
+
+  /// Masuk owner/manager, mis. untuk melepas perangkat yang salah didaftarkan. null = tidak tampil.
+  final void Function(BuildContext context)? onOwnerArea;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +29,14 @@ class KdsPlaceholderPage extends StatelessWidget {
                 '$deviceName sudah terdaftar sebagai layar dapur.\nTampilan pesanan dapur menyusul.',
                 textAlign: TextAlign.center,
               ),
+              if (onOwnerArea case final open?) ...[
+                const SizedBox(height: 24),
+                TextButton(
+                  key: const Key('owner-area'),
+                  onPressed: () => open(context),
+                  child: const Text('Owner / Manager'),
+                ),
+              ],
             ],
           ),
         ),

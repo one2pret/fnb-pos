@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fnb_pos/app/app.dart';
 import 'package:fnb_pos/app/sample_data.dart';
+import 'package:fnb_pos/features/daily_sales/daily_sales_repository.dart';
 import 'package:fnb_pos/features/device/device_auth.dart';
 import 'package:fnb_pos/features/device/device_registration.dart';
 import 'package:fnb_pos/features/device/device_registry.dart';
@@ -154,6 +155,13 @@ void main() {
     expect(find.text('No. TEST01-20261222-0001'), findsOneWidget);
     expect(sales.orders.single.totals.grandTotal, 29700); // 27.000 + PB1 10%
     expect(sales.orders.single.tendered, 29700);
+    await tester.tap(find.byKey(const Key('show-receipt')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('receipt-paper')), findsOneWidget);
+    expect(find.textContaining('Kasir: Budi Asli'), findsOneWidget);
+    expect(find.textContaining('SALINAN'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('done-button')));
     await tester.pumpAndSettle();
     expect(find.text('Nasi Goreng Server'), findsOneWidget, reason: 'keranjang kosong, hanya kartu menu');
@@ -204,6 +212,13 @@ void main() {
     expect(sales.voidApprovedBy, 'u-bos');
     expect(find.text('Di-void: salah input'), findsOneWidget);
     expect(find.byKey(const Key('void-order-3')), findsNothing);
+    // Cetak ulang dari riwayat: ditandai salinan, dan order batal tidak bisa disangka lunas.
+    await tester.tap(find.byKey(const Key('receipt-order-3')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('*** SALINAN ***'), findsOneWidget);
+    expect(find.textContaining('*** VOID / BATAL ***'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -296,6 +311,8 @@ void main() {
           outlets: InMemoryOutletRepository(const [_dago]),
           staff: InMemoryStaffRepository(const []),
           shifts: InMemoryShiftMonitorRepository(),
+          dailySales: InMemoryDailySalesRepository(),
+          devices: InMemoryDeviceRevoker(),
         ),
       ),
       registration: const DeviceRegistration(

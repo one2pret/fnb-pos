@@ -4,7 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/daily_sales/daily_sales_page.dart';
+import '../features/daily_sales/daily_sales_repository.dart';
+import '../features/device/detach_device_page.dart';
 import '../features/device/device_auth.dart';
+import '../features/device/device_detacher.dart';
 import '../features/sales/open_shift_page.dart';
 import '../features/sales/order_history_page.dart';
 import '../features/sales/sales_repository.dart';
@@ -47,6 +51,7 @@ class ServerServices {
     this.openSync,
     this.staff,
     this.shifts,
+    this.dailySales,
     this.ownerArea,
   });
 
@@ -68,6 +73,9 @@ class ServerServices {
   /// Pantau Shift (owner/manager, butuh internet). null = tombol tidak tampil.
   final ShiftMonitorRepository? shifts;
 
+  /// Laporan harian (owner/manager, butuh internet). null = tombol tidak tampil.
+  final DailySalesRepository? dailySales;
+
   /// Akses owner/manager dari perangkat yang SUDAH terdaftar. Sesinya terpisah dari akun perangkat,
   /// supaya sinkron dan pengiriman transaksi kasir tidak terganggu. null = tombol tidak tampil.
   final OwnerArea? ownerArea;
@@ -75,12 +83,21 @@ class ServerServices {
 
 /// Layanan untuk owner/manager di perangkat kasir; sesi hanya di memori, hilang saat keluar.
 class OwnerArea {
-  const OwnerArea({required this.auth, required this.outlets, required this.staff, required this.shifts});
+  const OwnerArea({
+    required this.auth,
+    required this.outlets,
+    required this.staff,
+    required this.shifts,
+    required this.dailySales,
+    required this.devices,
+  });
 
   final OwnerAuthRepository auth;
   final OutletRepository outlets;
   final StaffRepository staff;
   final ShiftMonitorRepository shifts;
+  final DailySalesRepository dailySales;
+  final DeviceRevoker devices;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -169,6 +186,10 @@ class PosApp extends StatelessWidget {
                         ShiftMonitorPage(outletId: outlet.id, outletName: outlet.name, repository: s.shifts!),
                   ),
                 ),
+        onDailySales: switch (s.dailySales) {
+          null => null,
+          final repository => (context, outlet) => _openDailySales(context, outlet, repository),
+        },
         onSignOut: (context) async {
           final navigator = Navigator.of(context);
           await s.ownerAuth.signOut();
@@ -210,7 +231,38 @@ class PosApp extends StatelessWidget {
     );
   }
 
-  void _openOwnerArea(BuildContext context, OwnerArea area) {
+  void _openDailySales(BuildContext context, Outlet outlet, DailySalesRepository repository) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => DailySalesPage(outletId: outlet.id, outletName: outlet.name, repository: repository),
+    ));
+  }
+
+  void _openOwnerArea(
+    BuildContext context,
+    OwnerArea area,
+    ServerServices s,
+    DeviceRegistration reg,
+    Future<SyncSession>? session,
+  ) {
+    void detach(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => DetachDevicePage(
+            registration: reg,
+            detach: DeviceDetacher(
+              registration: reg,
+              revoker: area.devices,
+              store: s.deviceStore,
+              auth: s.deviceAuth,
+              session: session,
+            ).detach,
+            onDetached: (context) {
+              unawaited(area.auth.signOut().catchError((Object _) {}));
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute<void>(builder: (_) => _ownerLogin(s)),
+                (_) => false,
+              );
+            },
+          ),
+        ));
     void monitor(BuildContext context, Outlet outlet) => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) =>
@@ -234,6 +286,7 @@ class PosApp extends StatelessWidget {
                   title: 'Owner / Manager',
                   onSelected: monitor,
                   onMonitorShifts: monitor,
+                  onDailySales: (context, outlet) => _openDailySales(context, outlet, area.dailySales),
                   onManagePins: (context, outlet) => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => BlocProvider(
                       create: (_) => StaffPinCubit(repository: area.staff, outlet: outlet)..load(),
@@ -241,6 +294,19 @@ class PosApp extends StatelessWidget {
                     ),
                   )),
                   onSignOut: (context) => Navigator.of(context).pop(),
+                  footer: Builder(
+                    builder: (context) => ListTile(
+                      key: const Key('this-device'),
+                      leading: const Icon(Icons.tablet_android),
+                      title: Text('Perangkat ini: ${reg.deviceName}'),
+                      subtitle: Text(reg.outlet.name),
+                      trailing: TextButton(
+                        key: const Key('detach-device'),
+                        onPressed: () => detach(context),
+                        child: const Text('Lepas'),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -253,6 +319,10 @@ class PosApp extends StatelessWidget {
   Widget _registeredHome(DeviceRegistration reg, ServerServices s) {
     final open = s.openSync;
     final session = open?.call(reg);
+    final onOwnerArea = switch (s.ownerArea) {
+      null => null,
+      final area => (BuildContext context) => _openOwnerArea(context, area, s, reg, session),
+    };
     return switch (reg.mode) {
       DeviceMode.pos => _cashierFlow(
           reg.outlet.name,
@@ -261,10 +331,15 @@ class PosApp extends StatelessWidget {
           cashiers: session == null ? null : LazyCashierDirectory(session.then((x) => x.cashiers)),
           pins: session == null ? null : LazyPinVerifier(session.then((x) => x.pins)),
           sales: session == null ? null : LazySalesRepository(session.then((x) => x.sales)),
+          pricingUpdates: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.pricing),
           syncStatus: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.status),
-          ownerArea: s.ownerArea,
+          onOwnerArea: onOwnerArea,
         ),
-      DeviceMode.kds => KdsPlaceholderPage(outletName: reg.outlet.name, deviceName: reg.deviceName),
+      DeviceMode.kds => KdsPlaceholderPage(
+          outletName: reg.outlet.name,
+          deviceName: reg.deviceName,
+          onOwnerArea: onOwnerArea,
+        ),
     };
   }
 
@@ -278,20 +353,27 @@ class PosApp extends StatelessWidget {
     PinVerifier? pins,
     SalesRepository? sales,
     Stream<SyncSnapshot> Function()? syncStatus,
-    OwnerArea? ownerArea,
+    Stream<OutletPricing> Function()? pricingUpdates,
+    void Function(BuildContext context)? onOwnerArea,
   }) {
     return BlocProvider(
       create: (_) => PinLoginCubit(directory: cashiers ?? cashierDirectory, verifier: pins ?? pinVerifier)..load(),
       child: PinLoginPage(
         openShift: sales?.watchOpenShift(),
-        onOwnerArea: ownerArea == null ? null : (context) => _openOwnerArea(context, ownerArea),
+        onOwnerArea: onOwnerArea,
         onLoggedIn: (context, cashier) {
           final navigator = Navigator.of(context);
           // Kembali ke layar PIN dan membuang semua layar kasir sebelumnya.
           void logout() => navigator.pushAndRemoveUntil(
                 MaterialPageRoute<void>(
                   builder: (_) => _cashierFlow(name, pricing,
-                      menu: menu, cashiers: cashiers, pins: pins, sales: sales, syncStatus: syncStatus, ownerArea: ownerArea),
+                      menu: menu,
+                      cashiers: cashiers,
+                      pins: pins,
+                      sales: sales,
+                      syncStatus: syncStatus,
+                      pricingUpdates: pricingUpdates,
+                      onOwnerArea: onOwnerArea),
                 ),
                 (_) => false,
               );
@@ -299,7 +381,7 @@ class PosApp extends StatelessWidget {
           MaterialPageRoute<void>(
             builder: (_) {
               final order = BlocProvider(
-                create: (_) => CartCubit(pricing: pricing),
+                create: (_) => CartCubit(pricing: pricing, pricingUpdates: pricingUpdates?.call()),
                 child: OrderPage(
                   outletName: name,
                   cashierName: cashier.name,

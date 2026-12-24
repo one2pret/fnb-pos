@@ -5,6 +5,7 @@ import 'app/app.dart';
 import 'app/isolated_client.dart';
 import 'app/sample_data.dart';
 import 'app/supabase_config.dart';
+import 'features/daily_sales/daily_sales_repository.dart';
 import 'features/device/device_auth.dart';
 import 'features/device/device_registration.dart';
 import 'features/device/device_registry.dart';
@@ -34,7 +35,7 @@ Future<void> main() async {
     final client = Supabase.instance.client;
     final store = SecureDeviceRegistrationStore();
     const powerSyncUrl = String.fromEnvironment('POWERSYNC_URL');
-    Future<SyncSession>? opened;
+    final opened = <String, Future<SyncSession>>{};
     // Klien kedua khusus owner di perangkat terdaftar: sesi hanya di memori, tidak menimpa sesi perangkat.
     final ownerClient = isolatedSupabaseClient(url: config.url, publishableKey: config.publishableKey);
     server = ServerServices(
@@ -45,17 +46,23 @@ Future<void> main() async {
       deviceAuth: SupabaseDeviceAuth(client),
       staff: SupabaseStaffRepository(client),
       shifts: SupabaseShiftMonitorRepository(client),
+      dailySales: SupabaseDailySalesRepository(client),
       ownerArea: OwnerArea(
         auth: SupabaseOwnerAuthRepository(ownerClient),
         outlets: SupabaseOutletRepository(ownerClient),
         staff: SupabaseStaffRepository(ownerClient),
         shifts: SupabaseShiftMonitorRepository(ownerClient),
+        dailySales: SupabaseDailySalesRepository(ownerClient),
+        devices: SupabaseDeviceRevoker(ownerClient),
       ),
-      // Dibuka sekali per jalannya aplikasi; tanpa POWERSYNC_URL → menu contoh.
+      // Dibuka sekali per perangkat terdaftar; tanpa POWERSYNC_URL → menu contoh.
       openSync: powerSyncUrl.isEmpty
           ? null
-          : (device) => opened ??= PowerSyncSync.open(client: client, endpoint: powerSyncUrl, device: device)
-              .then((sync) => sync.session),
+          : (device) => opened.putIfAbsent(
+              device.deviceId,
+              () => PowerSyncSync.open(client: client, endpoint: powerSyncUrl, device: device)
+                  .then((sync) => sync.session),
+            ),
     );
     registration = await store.load();
     final credentials = registration?.credentials;

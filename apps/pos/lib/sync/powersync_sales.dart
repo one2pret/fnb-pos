@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:fnb_core/fnb_core.dart';
@@ -5,6 +6,7 @@ import 'package:powersync/powersync.dart';
 
 import '../app/uuid.dart';
 import '../features/device/device_registration.dart';
+import '../features/receipt/receipt.dart';
 import '../features/sales/order_rows.dart';
 import '../features/sales/sales_repository.dart';
 
@@ -101,8 +103,8 @@ class PowerSyncSalesRepository implements SalesRepository {
       await tx.execute("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ?",
           [now.toUtc().toIso8601String(), orderId]);
       await tx.execute(
-        'INSERT INTO local_receipts (id, shift_id, receipt_no, method, grand_total, items, created_at) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO local_receipts (id, shift_id, receipt_no, method, grand_total, items, created_at, content) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         [
           orderId,
           shift['id'],
@@ -111,10 +113,24 @@ class PowerSyncSalesRepository implements SalesRepository {
           order.totals.grandTotal,
           order.itemsSummary,
           now.toUtc().toIso8601String(),
+          jsonEncode(ReceiptData.fromOrder(
+            order,
+            outletName: _device.outlet.name,
+            receiptNo: receiptNo,
+            at: now,
+          ).toJson()),
         ],
       );
       return receiptNo;
     });
+  }
+
+  @override
+  Future<ReceiptData?> receipt(String receiptNo) async {
+    final row = await _db.getOptional('SELECT content FROM local_receipts WHERE receipt_no = ?', [receiptNo]);
+    final content = row?['content'] as String?;
+    if (content == null) return null;
+    return ReceiptData.fromJson(jsonDecode(content) as Map<String, dynamic>);
   }
 
   /// Order tersinkron tanpa catatan lokal hanya berasal dari versi aplikasi sebelum riwayat ada,

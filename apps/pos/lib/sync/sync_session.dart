@@ -2,6 +2,7 @@ import 'package:fnb_core/fnb_core.dart';
 
 import '../features/order/menu_repository.dart';
 import '../features/pin_login/pin_login_repository.dart';
+import '../features/receipt/receipt.dart';
 import '../features/sales/sales_repository.dart';
 import 'sync_state.dart';
 
@@ -13,13 +14,28 @@ class SyncSession {
     required this.cashiers,
     required this.pins,
     required this.sales,
+    this.pricing = const Stream.empty(),
+    this.hasPendingUploads = _nothingPending,
+    this.wipe = _nothingToWipe,
   });
+
+  static Future<bool> _nothingPending() async => false;
+  static Future<void> _nothingToWipe() async {}
 
   final MenuRepository menu;
   final Stream<SyncSnapshot> status;
   final CashierDirectory cashiers;
   final PinVerifier pins;
   final SalesRepository sales;
+
+  /// Pajak, service, dan pembulatan Cabang; berubah saat owner mengubahnya di server.
+  final Stream<OutletPricing> pricing;
+
+  /// Ada Shift/Order yang belum sampai server.
+  final Future<bool> Function() hasPendingUploads;
+
+  /// Menghentikan sinkron dan menghapus semua data di perangkat, termasuk transaksi dan salinan struk.
+  final Future<void> Function() wipe;
 }
 
 /// Menu yang sumbernya baru siap nanti (database lokal sedang dibuka).
@@ -70,6 +86,9 @@ class LazySalesRepository implements SalesRepository {
 
   @override
   Future<String> savePaidOrder(PaidOrder order) async => (await _inner).savePaidOrder(order);
+
+  @override
+  Future<ReceiptData?> receipt(String receiptNo) async => (await _inner).receipt(receiptNo);
 
   @override
   Future<ShiftSummary> currentShiftSummary() async => (await _inner).currentShiftSummary();

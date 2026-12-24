@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 
@@ -29,6 +31,7 @@ class CartState {
     required this.lines,
     required this.orderType,
     required this.totals,
+    required this.pricing,
   });
 
   final List<CartLine> lines;
@@ -37,24 +40,46 @@ class CartState {
   /// Selalu hasil [OrderCalculator] — UI tidak pernah menghitung uang sendiri (ADR-0003).
   final OrderTotals totals;
 
+  /// Pengaturan hitung yang menghasilkan [totals]; disalin ke Order saat disimpan.
+  final OutletPricing pricing;
+
   bool get isEmpty => lines.isEmpty;
 }
 
 /// Keranjang order di layar kasir. Setiap perubahan menghitung ulang total lewat packages/core.
 class CartCubit extends Cubit<CartState> {
-  CartCubit({required OutletPricing pricing, OrderCalculator calculator = const OrderCalculator()})
-      : _pricing = pricing,
+  /// [pricingUpdates]: pengaturan Cabang terbaru dari sinkron. Keranjang berjalan dihitung ulang;
+  /// Order yang sudah di layar bayar tidak berubah karena memakai [CartState] saat dibuka.
+  CartCubit({
+    required OutletPricing pricing,
+    Stream<OutletPricing>? pricingUpdates,
+    OrderCalculator calculator = const OrderCalculator(),
+  })  : _pricing = pricing,
         _calculator = calculator,
         super(CartState(
           lines: const [],
           orderType: OrderType.dineIn,
           totals: calculator.calculate(pricing: pricing, lines: const []),
-        ));
+          pricing: pricing,
+        )) {
+    _updates = pricingUpdates?.listen(
+      (next) {
+        _pricing = next;
+        _emitWith(state.lines);
+      },
+      // Gagal dibaca: tetap memakai pengaturan terakhir yang diketahui.
+      onError: (Object _) {},
+    );
+  }
 
-  final OutletPricing _pricing;
+  OutletPricing _pricing;
+  StreamSubscription<OutletPricing>? _updates;
 
-  /// Pengaturan hitung yang dipakai; disalin ke Order saat disimpan.
-  OutletPricing get pricing => _pricing;
+  @override
+  Future<void> close() async {
+    await _updates?.cancel();
+    return super.close();
+  }
 
   final OrderCalculator _calculator;
 
@@ -95,7 +120,7 @@ class CartCubit extends Cubit<CartState> {
   }
 
   void setOrderType(OrderType type) {
-    emit(CartState(lines: state.lines, orderType: type, totals: state.totals));
+    emit(CartState(lines: state.lines, orderType: type, totals: state.totals, pricing: state.pricing));
   }
 
   void clear() => _emitWith(const []);
@@ -112,6 +137,11 @@ class CartCubit extends Cubit<CartState> {
           ),
       ],
     );
-    emit(CartState(lines: List.unmodifiable(lines), orderType: state.orderType, totals: totals));
+    emit(CartState(
+      lines: List.unmodifiable(lines),
+      orderType: state.orderType,
+      totals: totals,
+      pricing: _pricing,
+    ));
   }
 }

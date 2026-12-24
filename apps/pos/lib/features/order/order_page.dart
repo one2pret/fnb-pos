@@ -13,6 +13,7 @@ import '../../sync/sync_state.dart';
 import '../sales/close_shift_page.dart';
 import '../sales/sales_repository.dart';
 import '../payment/cash_payment_page.dart';
+import '../receipt/receipt_page.dart';
 
 /// Layar 2 di mockup "Alur Kasir": kategori, grid menu, dan keranjang dengan total.
 class OrderPage extends StatefulWidget {
@@ -173,7 +174,7 @@ class _OrderPageState extends State<OrderPage> {
                   ),
                 ),
                 Expanded(child: _MenuGrid(items: items, compact: true)),
-                _CartBar(sales: widget.sales),
+                _CartBar(sales: widget.sales, cashierName: widget.cashierName),
               ],
             );
           }
@@ -189,7 +190,7 @@ class _OrderPageState extends State<OrderPage> {
                 ),
               ),
               Expanded(child: _MenuGrid(items: items)),
-              SizedBox(width: 400, child: _CartPanel(sales: widget.sales)),
+              SizedBox(width: 400, child: _CartPanel(sales: widget.sales, cashierName: widget.cashierName)),
             ],
           );
         },
@@ -326,9 +327,10 @@ Future<void> _addItem(BuildContext context, MenuItem item) async {
 }
 
 class _CartPanel extends StatelessWidget {
-  const _CartPanel({this.beforePay, this.sales});
+  const _CartPanel({required this.cashierName, this.beforePay, this.sales});
 
   final SalesRepository? sales;
+  final String cashierName;
 
   /// HP: menutup panel keranjang sebelum pindah ke layar bayar.
   final VoidCallback? beforePay;
@@ -388,7 +390,7 @@ class _CartPanel extends StatelessWidget {
                             : () {
                                 final navigator = Navigator.of(context);
                                 beforePay?.call();
-                                _bayar(navigator, cubit, sales);
+                                _bayar(navigator, cubit, sales, cashierName);
                               },
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -416,21 +418,23 @@ Future<String> _simpan(
   CartState cart,
   PaymentMethod method,
   int? tendered,
+  String cashierName,
 ) async {
   final receiptNo = await sales.savePaidOrder(PaidOrder(
     lines: cart.lines,
     orderType: cart.orderType,
-    pricing: cubit.pricing,
+    pricing: cart.pricing,
     totals: cart.totals,
     method: method,
     tendered: tendered,
+    cashierName: cashierName,
   ));
   // Langsung dikosongkan: menekan "kembali" tidak boleh menagih order yang sama lagi.
   cubit.clear();
   return receiptNo;
 }
 
-Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? sales) {
+Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? sales, String cashierName) {
   // Isi keranjang dibekukan saat layar bayar dibuka: yang disimpan = yang ditagihkan.
   final cart = cubit.state;
   return navigator.push(
@@ -439,8 +443,15 @@ Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? 
         amountDue: cart.totals.grandTotal,
         save: sales == null
             ? null
-            : (tendered) => _simpan(sales, cubit, cart, PaymentMethod.cash, tendered),
-        saveQris: sales == null ? null : () => _simpan(sales, cubit, cart, PaymentMethod.qrisStatic, null),
+            : (tendered) => _simpan(sales, cubit, cart, PaymentMethod.cash, tendered, cashierName),
+        saveQris: sales == null
+            ? null
+            : () => _simpan(sales, cubit, cart, PaymentMethod.qrisStatic, null, cashierName),
+        onShowReceipt: sales == null
+            ? null
+            : (context, receiptNo) => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => ReceiptPage(sales: sales, receiptNo: receiptNo),
+                )),
         onSelesai: () {
           cubit.clear();
           navigator.pop();
@@ -452,9 +463,10 @@ Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? 
 
 /// HP: bar di bawah menu berisi jumlah item dan total; ketuk untuk membuka keranjang.
 class _CartBar extends StatelessWidget {
-  const _CartBar({this.sales});
+  const _CartBar({required this.cashierName, this.sales});
 
   final SalesRepository? sales;
+  final String cashierName;
 
   Future<void> _openCart(BuildContext context) {
     final cubit = context.read<CartCubit>();
@@ -467,7 +479,11 @@ class _CartBar extends StatelessWidget {
         height: MediaQuery.sizeOf(sheetContext).height * 0.85,
         child: BlocProvider.value(
           value: cubit,
-          child: _CartPanel(sales: sales, beforePay: () => Navigator.of(sheetContext).pop()),
+          child: _CartPanel(
+            sales: sales,
+            cashierName: cashierName,
+            beforePay: () => Navigator.of(sheetContext).pop(),
+          ),
         ),
       ),
     );

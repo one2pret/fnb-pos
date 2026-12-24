@@ -9,7 +9,7 @@ import 'cash_payment_cubit.dart';
 /// [onSelesai] dipanggil setelah kasir menekan "Selesai" pada layar kembalian —
 /// pemanggil yang memutuskan langkah berikutnya (kembali ke order baru).
 class CashPaymentPage extends StatelessWidget {
-  const CashPaymentPage({super.key, required this.amountDue, required this.onSelesai, this.save, this.saveQris});
+  const CashPaymentPage({super.key, required this.amountDue, required this.onSelesai, this.save, this.saveQris, this.onShowReceipt});
 
   final int amountDue;
 
@@ -20,6 +20,9 @@ class CashPaymentPage extends StatelessWidget {
   final Future<String> Function()? saveQris;
   final VoidCallback onSelesai;
 
+  /// Membuka struk (nomor struk). null = tombol struk tidak tampil.
+  final void Function(BuildContext context, String receiptNo)? onShowReceipt;
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
@@ -28,7 +31,7 @@ class CashPaymentPage extends StatelessWidget {
         appBar: AppBar(title: Text(saveQris == null ? 'Bayar Tunai' : 'Pembayaran')),
         body: BlocBuilder<CashPaymentCubit, CashPaymentState>(
           builder: (context, state) {
-            return state.paid ? _ReceiptView(state: state, onSelesai: onSelesai) : const _InputView();
+            return state.paid ? _ReceiptView(state: state, onSelesai: onSelesai, onShowReceipt: onShowReceipt) : const _InputView();
           },
         ),
       ),
@@ -171,10 +174,11 @@ class _InputViewState extends State<_InputView> {
 }
 
 class _ReceiptView extends StatelessWidget {
-  const _ReceiptView({required this.state, required this.onSelesai});
+  const _ReceiptView({required this.state, required this.onSelesai, this.onShowReceipt});
 
   final CashPaymentState state;
   final VoidCallback onSelesai;
+  final void Function(BuildContext context, String receiptNo)? onShowReceipt;
 
   @override
   Widget build(BuildContext context) {
@@ -201,6 +205,17 @@ class _ReceiptView extends StatelessWidget {
               _ReceiptRow(label: 'Kembalian', amount: state.change.change, emphasize: true),
             ],
             const SizedBox(height: 24),
+            if ((onShowReceipt, state.receiptNo) case (final show?, final no?)) ...[
+              SizedBox(
+                height: 56,
+                child: OutlinedButton(
+                  key: const Key('show-receipt'),
+                  onPressed: () => show(context, no),
+                  child: const Text('Lihat struk', style: TextStyle(fontSize: 18)),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             SizedBox(
               height: 56,
               child: FilledButton(

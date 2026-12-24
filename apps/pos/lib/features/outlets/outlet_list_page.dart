@@ -7,9 +7,12 @@ import 'outlet_repository.dart';
 
 /// Daftar Cabang milik tenant owner yang login.
 class OutletListPage extends StatelessWidget {
-  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.title = 'Pilih Cabang'});
+  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.onDailySales, this.footer, this.title = 'Pilih Cabang'});
 
   final String title;
+
+  /// Selalu terlihat di bawah daftar, mis. pengaturan perangkat ini.
+  final Widget? footer;
 
   final void Function(BuildContext context, Outlet outlet) onSelected;
 
@@ -17,6 +20,8 @@ class OutletListPage extends StatelessWidget {
   final void Function(BuildContext context, Outlet outlet)? onManagePins;
   /// Buka layar pantau Shift Cabang. null = tombol tidak tampil.
   final void Function(BuildContext context, Outlet outlet)? onMonitorShifts;
+  /// Buka laporan penjualan harian Cabang. null = tombol tidak tampil.
+  final void Function(BuildContext context, Outlet outlet)? onDailySales;
   final void Function(BuildContext context) onSignOut;
 
   @override
@@ -33,6 +38,7 @@ class OutletListPage extends StatelessWidget {
           ),
         ],
       ),
+      bottomNavigationBar: footer == null ? null : SafeArea(child: footer!),
       body: BlocBuilder<OutletListCubit, OutletListState>(
         builder: (context, state) {
           switch (state.status) {
@@ -69,7 +75,7 @@ class OutletListPage extends StatelessWidget {
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => onSelected(context, outlet),
                         ),
-                        if (onManagePins != null || onMonitorShifts != null)
+                        if (onManagePins != null || onMonitorShifts != null || onDailySales != null)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                             child: Wrap(
@@ -81,6 +87,12 @@ class OutletListPage extends StatelessWidget {
                                     key: Key('monitor-shifts-${outlet.id}'),
                                     onPressed: () => monitor(context, outlet),
                                     child: const Text('Pantau shift'),
+                                  ),
+                                if (onDailySales case final report?)
+                                  OutlinedButton(
+                                    key: Key('daily-sales-${outlet.id}'),
+                                    onPressed: () => report(context, outlet),
+                                    child: const Text('Laporan harian'),
                                   ),
                                 if (onManagePins case final manage?)
                                   OutlinedButton(
