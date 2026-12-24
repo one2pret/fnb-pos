@@ -13,6 +13,8 @@ import 'package:fnb_pos/features/owner_login/owner_auth_repository.dart';
 import 'package:fnb_pos/features/pin_login/pin_login_repository.dart';
 import 'package:fnb_pos/features/sales/open_shift_page.dart';
 import 'package:fnb_pos/features/sales/sales_repository.dart';
+import 'package:fnb_pos/features/shift_monitor/shift_monitor_repository.dart';
+import 'package:fnb_pos/features/staff_pin/staff_repository.dart';
 import 'package:fnb_pos/sync/sync_session.dart';
 import 'package:fnb_pos/sync/sync_state.dart';
 import 'package:fnb_core/fnb_core.dart';
@@ -270,5 +272,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('LAYAR ORDER'), findsNothing);
     expect(find.byKey(const Key('other-cashier-shift')), findsOneWidget);
+  });
+
+  testWidgets('HP terdaftar: owner masuk dari layar PIN, pantau shift, keluar menghapus sesi', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final ownerAuth = InMemoryOwnerAuthRepository({'owner@warung-a.id': 'rahasia123'});
+    await tester.pumpWidget(PosApp(
+      outletName: sampleOutletName,
+      outletPricing: sampleOutletPricing,
+      menuRepository: const InMemoryMenuRepository(sampleMenu),
+      cashierDirectory: const InMemoryCashierDirectory(sampleCashiers),
+      pinVerifier: const InMemoryPinVerifier(samplePins),
+      server: ServerServices(
+        ownerAuth: InMemoryOwnerAuthRepository(const {}),
+        outlets: InMemoryOutletRepository(const [_dago]),
+        devices: InMemoryDeviceRegistry(),
+        deviceStore: InMemoryDeviceRegistrationStore(),
+        deviceAuth: InMemoryDeviceAuth(),
+        ownerArea: OwnerArea(
+          auth: ownerAuth,
+          outlets: InMemoryOutletRepository(const [_dago]),
+          staff: InMemoryStaffRepository(const []),
+          shifts: InMemoryShiftMonitorRepository(),
+        ),
+      ),
+      registration: const DeviceRegistration(
+        deviceId: 'd-1',
+        deviceName: 'Kasir 1',
+        mode: DeviceMode.pos,
+        outlet: _dago,
+        credentials: DeviceCredentials(email: 'device-d-1@devices.invalid', password: 'x'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('owner-area')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('owner-area')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('owner-email')), 'owner@warung-a.id');
+    await tester.enterText(find.byKey(const Key('owner-password')), 'rahasia123');
+    await tester.tap(find.byKey(const Key('owner-login-submit')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pantau shift'));
+    await tester.pumpAndSettle();
+    expect(find.text('Masih terbuka (0)'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(ownerAuth.signedInEmail, 'owner@warung-a.id');
+    await tester.tap(find.byKey(const Key('owner-sign-out')));
+    await tester.pumpAndSettle();
+    expect(find.text('Siapa yang bertugas?'), findsOneWidget);
+    expect(ownerAuth.signedInEmail, isNull);
   });
 }

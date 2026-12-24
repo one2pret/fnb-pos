@@ -77,7 +77,13 @@ class _InputViewState extends State<_InputView> {
                 ),
                 const SizedBox(height: 24),
                 if (context.read<CashPaymentCubit>().saveQris != null) ...[
+                  Text('Pilih cara bayar', style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 8),
                   SegmentedButton<PaymentMethod>(
+                    style: SegmentedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56),
+                      textStyle: theme.textTheme.titleMedium,
+                    ),
                     key: const Key('payment-method'),
                     segments: [
                       for (final m in PaymentMethod.values) ButtonSegment(value: m, label: Text(m.label)),
