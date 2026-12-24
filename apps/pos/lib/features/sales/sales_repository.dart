@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fnb_core/fnb_core.dart';
 
 import '../order/cart_cubit.dart';
+import '../receipt/receipt.dart';
 
 /// Shift yang sedang berjalan di Perangkat ini.
 class OpenShift {
@@ -62,6 +63,7 @@ class PaidOrder {
     required this.totals,
     this.method = PaymentMethod.cash,
     this.tendered,
+    this.cashierName = '',
   }) : assert(method != PaymentMethod.cash || tendered != null, 'tunai wajib berisi uang diterima');
 
   final List<CartLine> lines;
@@ -73,6 +75,9 @@ class PaidOrder {
 
   /// Uang yang diterima dari pelanggan; null untuk QRIS.
   final int? tendered;
+
+  /// Dicetak di struk.
+  final String cashierName;
 
   String get itemsSummary => [for (final l in lines) '${l.qty}× ${l.item.name}'].join(', ');
 }
@@ -120,6 +125,9 @@ abstract interface class SalesRepository {
   /// Menyimpan Order lunas dan mengembalikan nomor struk.
   /// Melempar [NoOpenShiftException] bila tidak ada Shift terbuka.
   Future<String> savePaidOrder(PaidOrder order);
+
+  /// Isi struk yang disimpan saat Order dibayar. null bila tidak ada di perangkat ini.
+  Future<ReceiptData?> receipt(String receiptNo);
 
   /// Order di Shift terbuka, terbaru dulu, termasuk yang di-void.
   Stream<List<SoldOrder>> watchOrders();
@@ -172,6 +180,12 @@ class InMemorySalesRepository implements SalesRepository {
     if (failSaves) throw Exception('penyimpanan penuh');
     orders.add(order);
     final receiptNo = formatReceiptNo(deviceCode: 'TEST01', date: DateTime(2026, 12, 22), sequence: orders.length);
+    _receipts[receiptNo] = ReceiptData.fromOrder(
+      order,
+      outletName: 'Warung Uji',
+      receiptNo: receiptNo,
+      at: DateTime(2026, 12, 22, 10),
+    );
     _sold.insert(
       0,
       SoldOrder(
@@ -186,6 +200,11 @@ class InMemorySalesRepository implements SalesRepository {
     _soldChanges.add(List.of(_sold));
     return receiptNo;
   }
+
+  final Map<String, ReceiptData> _receipts = {};
+
+  @override
+  Future<ReceiptData?> receipt(String receiptNo) async => _receipts[receiptNo];
 
   final List<SoldOrder> _sold = [];
   final _soldChanges = StreamController<List<SoldOrder>>.broadcast();

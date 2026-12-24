@@ -3,6 +3,7 @@ import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../pin_login/pin_login_repository.dart';
+import '../receipt/receipt_page.dart';
 import 'sales_repository.dart';
 
 String _clock(DateTime t) {
@@ -84,6 +85,19 @@ class _OrderHistoryPageState extends State<OrderHistoryPage> {
                               ),
                             ),
                           ),
+                          TextButton(
+                            key: Key('receipt-${o.id}'),
+                            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                              builder: (_) => ReceiptPage(
+                                sales: widget.sales,
+                                receiptNo: o.receiptNo,
+                                copy: true,
+                                voidReason: o.voidReason,
+                              ),
+                            )),
+                            child: const Text('Struk'),
+                          ),
+                          const SizedBox(width: 8),
                           if (!o.isVoided)
                             OutlinedButton(
                               key: Key('void-${o.id}'),

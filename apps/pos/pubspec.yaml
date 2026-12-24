@@ -28,6 +28,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Lebar tetap untuk pratinjau struk (lisensi OFL, lihat fonts/RobotoMono-OFL.txt).
+  fonts:
+    - family: RobotoMono
+      fonts:
+        - asset: fonts/RobotoMono-Regular.ttf
+        - asset: fonts/RobotoMono-Bold.ttf
+          weight: 700
 
 # Database lokal terenkripsi (PowerSync 2.x memakai SQLite3MultipleCiphers).
 # Web: jalankan `dart run powersync:setup_web --encryption` sebelum build (dilakukan di workflow).

@@ -119,6 +119,17 @@ void main() {
     expect(cash.cashDifference, 0);
   });
 
+  test('struk tetap bisa dicetak ulang setelah order terkirim dan hilang dari perangkat', () async {
+    await sales.openShift(cashierId: 'u-1', openingCash: 0);
+    final no = await sell(30000);
+    await db.execute('DELETE FROM orders');
+    await db.execute('DELETE FROM payments');
+    final r = (await sales.receipt(no))!;
+    expect([r.receiptNo, r.outletName, r.grandTotal, r.tendered, r.change], [no, 'Dago', 33000, 100000, 67000]);
+    expect(r.items.single.name, 'Nasi');
+    expect(await sales.receipt('tidak-ada'), isNull);
+  });
+
   test('order dari versi lama (tanpa catatan lokal) tetap tampil dan bisa di-void', () async {
     await sales.openShift(cashierId: 'u-1', openingCash: 0);
     await sell(10000);

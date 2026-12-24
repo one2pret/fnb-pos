@@ -194,6 +194,8 @@ const syncSchema = Schema([
     Column.text('items'),
     Column.text('created_at'),
     Column.text('void_reason'),
+    // Isi struk (JSON) seperti saat dibayar, untuk cetak ulang.
+    Column.text('content'),
   ]),
   // Hitungan salah PIN per staf (id = user id) supaya kunci tidak hilang saat aplikasi dibuka ulang.
   Table.localOnly('pin_locks', [
