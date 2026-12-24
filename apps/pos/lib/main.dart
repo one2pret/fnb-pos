@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app.dart';
+import 'app/isolated_client.dart';
 import 'app/sample_data.dart';
 import 'app/supabase_config.dart';
 import 'features/device/device_auth.dart';
@@ -35,11 +36,7 @@ Future<void> main() async {
     const powerSyncUrl = String.fromEnvironment('POWERSYNC_URL');
     Future<SyncSession>? opened;
     // Klien kedua khusus owner di perangkat terdaftar: sesi hanya di memori, tidak menimpa sesi perangkat.
-    final ownerClient = SupabaseClient(
-      config.url,
-      config.publishableKey,
-      authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit),
-    );
+    final ownerClient = isolatedSupabaseClient(url: config.url, publishableKey: config.publishableKey);
     server = ServerServices(
       ownerAuth: SupabaseOwnerAuthRepository(client),
       outlets: SupabaseOutletRepository(client),
