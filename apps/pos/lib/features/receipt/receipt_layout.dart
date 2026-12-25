@@ -67,7 +67,7 @@ List<ReceiptLine> layoutReceipt(
   }
   rule();
   row('Subtotal', formatRupiah(r.subtotal));
-  if (r.discount != 0) row('Diskon', formatRupiah(-r.discount));
+  if (r.discount != 0) row(r.discountLabel ?? 'Diskon', formatRupiah(-r.discount));
   if (r.serviceCharge != 0) row('Service', formatRupiah(r.serviceCharge));
   if (r.tax != 0) row('${r.pricesIncludeTax ? 'Termasuk PB1' : 'PB1'} ${formatBps(r.taxBps)}', formatRupiah(r.tax));
   if (r.rounding != 0) row('Pembulatan', formatRupiah(r.rounding));

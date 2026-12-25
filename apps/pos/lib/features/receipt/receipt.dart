@@ -41,6 +41,7 @@ class ReceiptData {
     this.cashierName = '',
     this.tendered,
     this.change,
+    this.discountLabel,
   });
 
   factory ReceiptData.fromOrder(
@@ -69,6 +70,7 @@ class ReceiptData {
       ],
       subtotal: t.subtotal,
       discount: t.orderDiscount,
+      discountLabel: t.orderDiscount > 0 ? order.discount?.label : null,
       serviceCharge: t.serviceCharge,
       tax: t.tax,
       taxBps: order.pricing.taxBps,
@@ -102,6 +104,7 @@ class ReceiptData {
         ],
         subtotal: j['subtotal'] as int,
         discount: j['discount'] as int,
+        discountLabel: j['discount_label'] as String?,
         serviceCharge: j['service'] as int,
         tax: j['tax'] as int,
         taxBps: j['tax_bps'] as int,
@@ -121,6 +124,9 @@ class ReceiptData {
   final List<ReceiptItem> items;
   final int subtotal;
   final int discount;
+
+  /// Mis. "Diskon 10%"; null pada struk lama atau diskon nominal tanpa label khusus.
+  final String? discountLabel;
   final int serviceCharge;
   final int tax;
   final int taxBps;
@@ -151,6 +157,7 @@ class ReceiptData {
         ],
         'subtotal': subtotal,
         'discount': discount,
+        if (discountLabel != null) 'discount_label': discountLabel,
         'service': serviceCharge,
         'tax': tax,
         'tax_bps': taxBps,

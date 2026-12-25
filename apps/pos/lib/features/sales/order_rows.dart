@@ -40,6 +40,12 @@ List<TableRow> rowsForPaidOrder({
         'service_charge_bps': p.serviceChargeBps,
         'tax_on_service': p.taxOnService ? 1 : 0,
         'rounding_unit': p.roundingUnit,
+        if (order.discount case final d? when t.orderDiscount > 0) ...{
+          'order_discount_type': d.dbType,
+          'order_discount_value': d.dbValue,
+          'discount_reason': d.reason,
+          'discount_approved_by': d.approvedBy,
+        },
         'subtotal': t.subtotal,
         'order_discount': t.orderDiscount,
         'discounted_subtotal': t.discountedSubtotal,
