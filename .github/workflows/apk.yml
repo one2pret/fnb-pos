@@ -1,16 +1,25 @@
 name: APK debug
 
 # Membangun APK debug apps/pos supaya bisa dicoba di tablet tanpa laptop.
-# Setiap merge ke main menerbitkan ulang pre-release "apk-debug-terbaru" berisi fnb-pos-debug.apk:
+# Supaya hemat menit GitHub Actions (repo privat), APK TIDAK lagi dibangun di setiap merge ke main.
+# APK dibangun di checkpoint saja, dengan salah satu cara:
+#   - Tag yang diawali `apk-` (contoh `apk-semifinal-1`, `apk-final`), dibuat dari halaman Releases/Tags GitHub
+#     atau `git tag apk-semifinal-1 && git push origin apk-semifinal-1`.
+#   - Tombol "Run workflow" di tab Actions → APK debug (pilih branch, biasanya main).
+# Hasilnya menerbitkan ulang pre-release "apk-debug-terbaru" berisi fnb-pos-debug.apk:
 #   https://github.com/<repo>/releases/tag/apk-debug-terbaru  (buka dari browser tablet, login GitHub)
-# Di PR, APK hanya dibangun untuk memastikan build tidak rusak (tidak diterbitkan).
+# Uji harian lewat preview web (workflow preview-web.yml), yang tetap jalan di setiap PR dan merge.
+# Di PR, APK hanya dibangun bila dependensi berubah (plugin baru bisa merusak build Android
+# tanpa terlihat di build web); hasilnya tidak diterbitkan.
 on:
   push:
-    branches: [main]
+    tags:
+      - "apk-*"
   pull_request:
     paths:
-      - "apps/pos/**"
-      - "packages/core/**"
+      - "apps/pos/pubspec.yaml"
+      - "apps/pos/pubspec.lock"
+      - "packages/core/pubspec.yaml"
       - ".github/workflows/apk.yml"
   workflow_dispatch:
 
@@ -83,5 +92,5 @@ jobs:
           gh release create apk-debug-terbaru fnb-pos-debug.apk \
             --prerelease \
             --target "$GITHUB_SHA" \
-            --title "APK debug terbaru (${GITHUB_SHA::7})" \
-            --notes "Build debug otomatis dari commit ${GITHUB_SHA::7} di main. Untuk uji internal, bukan rilis. Pasang di tablet: unduh fnb-pos-debug.apk, izinkan instalasi dari sumber ini."
+            --title "APK debug terbaru (${GITHUB_REF_NAME}, ${GITHUB_SHA::7})" \
+            --notes "Build debug checkpoint dari ${GITHUB_REF_NAME} commit ${GITHUB_SHA::7}. Untuk uji internal, bukan rilis. Pasang di tablet: unduh fnb-pos-debug.apk, izinkan instalasi dari sumber ini."
