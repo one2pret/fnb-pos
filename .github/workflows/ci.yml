@@ -83,4 +83,5 @@ jobs:
         run: |
           node --test --experimental-strip-types \
             supabase/functions/register-device/logic.test.ts \
-            supabase/functions/set-pin/logic.test.ts
+            supabase/functions/set-pin/logic.test.ts \
+            supabase/functions/add-staff/logic.test.ts

@@ -11,7 +11,7 @@ import 'pin_login_repository.dart';
 class PinLoginPage extends StatelessWidget {
   const PinLoginPage({super.key, required this.onLoggedIn, this.openShift, this.onOwnerArea});
 
-  /// Pantau shift dan PIN staf untuk owner/manager. null = tombol tidak tampil.
+  /// Pantau shift dan kelola staf untuk owner/manager. null = tombol tidak tampil.
   final void Function(BuildContext context)? onOwnerArea;
 
   /// Shift yang masih terbuka di perangkat ini. null = mode demo (penanda tidak tampil).
@@ -129,8 +129,8 @@ class _CashierList extends StatelessWidget {
             children: [
               Text(
                 'Belum ada staf ber-PIN di perangkat ini. Bila perangkat baru didaftarkan, tunggu sebentar '
-                'dengan internet menyala: nama staf muncul sendiri. Bila tetap kosong, minta owner mengatur '
-                'PIN lewat tombol "PIN staf" di layar Pilih Cabang.',
+                'dengan internet menyala: nama staf muncul sendiri. Bila tetap kosong, minta owner menambah '
+                'staf dan PIN lewat tombol "Staf" di layar Pilih Cabang.',
                 style: theme.textTheme.bodyMedium,
               ),
               const SizedBox(height: 12),

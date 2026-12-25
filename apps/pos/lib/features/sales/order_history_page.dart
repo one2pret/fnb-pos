@@ -219,7 +219,7 @@ class _VoidOrderPageState extends State<VoidOrderPage> {
                     ),
                     const SizedBox(height: 8),
                     if (snapshot.hasData && managers.isEmpty)
-                      Text('Belum ada manager ber-PIN di Cabang ini. Owner bisa mengaturnya lewat "PIN staf".',
+                      Text('Belum ada manager ber-PIN di Cabang ini. Owner bisa mengaturnya lewat tombol "Staf".',
                           key: const Key('no-manager'), style: TextStyle(color: theme.colorScheme.error))
                     else ...[
                       const Text('Disetujui oleh manager'),
