@@ -5,11 +5,13 @@ import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cart_cubit.dart';
+import 'discount_page.dart';
 import 'menu_repository.dart';
 import 'modifier_dialog.dart';
 
 import '../../app/layout.dart';
 import '../../sync/sync_state.dart';
+import '../pin_login/pin_login_repository.dart';
 import '../sales/close_shift_page.dart';
 import '../sales/sales_repository.dart';
 import '../payment/cash_payment_page.dart';
@@ -26,6 +28,8 @@ class OrderPage extends StatefulWidget {
     this.sales,
     this.onLogout,
     this.onHistory,
+    this.staff,
+    this.pins,
   });
 
   final String outletName;
@@ -44,12 +48,21 @@ class OrderPage extends StatefulWidget {
   /// Membuka riwayat order Shift ini.
   final void Function(BuildContext context)? onHistory;
 
+  /// Daftar manager dan pemeriksa PIN untuk menyetujui diskon. null = tombol Diskon tidak tampil.
+  final CashierDirectory? staff;
+  final PinVerifier? pins;
+
   @override
   State<OrderPage> createState() => _OrderPageState();
 }
 
 class _OrderPageState extends State<OrderPage> {
   late final Stream<Menu> _menu = widget.menuRepository.watchMenu();
+
+  _Approvers? get _approvers => switch ((widget.staff, widget.pins)) {
+        (final staff?, final pins?) => (staff: staff, pins: pins),
+        _ => null,
+      };
   String? _categoryId;
 
   @override
@@ -174,7 +187,7 @@ class _OrderPageState extends State<OrderPage> {
                   ),
                 ),
                 Expanded(child: _MenuGrid(items: items, compact: true)),
-                _CartBar(sales: widget.sales, cashierName: widget.cashierName),
+                _CartBar(sales: widget.sales, cashierName: widget.cashierName, approvers: _approvers),
               ],
             );
           }
@@ -190,7 +203,10 @@ class _OrderPageState extends State<OrderPage> {
                 ),
               ),
               Expanded(child: _MenuGrid(items: items)),
-              SizedBox(width: 400, child: _CartPanel(sales: widget.sales, cashierName: widget.cashierName)),
+              SizedBox(
+                width: 400,
+                child: _CartPanel(sales: widget.sales, cashierName: widget.cashierName, approvers: _approvers),
+              ),
             ],
           );
         },
@@ -330,11 +346,28 @@ Future<void> _addItem(BuildContext context, MenuItem item) async {
   if (chosen != null) cart.add(item, modifiers: chosen.modifiers, variant: chosen.variant);
 }
 
+/// Manager yang boleh menyetujui diskon dan pemeriksa PIN-nya.
+typedef _Approvers = ({CashierDirectory staff, PinVerifier pins});
+
+Future<void> _openDiscount(BuildContext context, CartCubit cubit, _Approvers approvers) async {
+  final approved = await Navigator.of(context).push<ApprovedDiscount>(MaterialPageRoute(
+    builder: (_) => DiscountPage(
+      subtotal: cubit.state.totals.subtotal,
+      staff: approvers.staff,
+      pins: approvers.pins,
+    ),
+  ));
+  if (approved != null) cubit.applyDiscount(approved);
+}
+
 class _CartPanel extends StatelessWidget {
-  const _CartPanel({required this.cashierName, this.beforePay, this.sales});
+  const _CartPanel({required this.cashierName, this.beforePay, this.sales, this.approvers});
 
   final SalesRepository? sales;
   final String cashierName;
+
+  /// null = tombol Diskon tidak tampil.
+  final _Approvers? approvers;
 
   /// HP: menutup panel keranjang sebelum pindah ke layar bayar.
   final VoidCallback? beforePay;
@@ -381,9 +414,26 @@ class _CartPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _TotalRow(label: 'Subtotal', amount: t.subtotal),
+                    if (state.discount case final d?)
+                      _DiscountRow(
+                        label: d.label,
+                        approverName: d.approverName,
+                        amount: t.orderDiscount,
+                        onRemove: cubit.removeDiscount,
+                      ),
                     if (t.serviceCharge > 0) _TotalRow(label: 'Service', amount: t.serviceCharge),
                     _TotalRow(label: 'PB1', amount: t.tax),
                     if (t.rounding != 0) _TotalRow(label: 'Pembulatan', amount: t.rounding),
+                    if (approvers case final a?)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const Key('discount-button'),
+                          onPressed: state.isEmpty ? null : () => _openDiscount(context, cubit, a),
+                          icon: const Icon(Icons.sell_outlined),
+                          label: Text(state.discount == null ? 'Diskon' : 'Ubah diskon'),
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     SizedBox(
                       height: 56,
@@ -432,6 +482,7 @@ Future<String> _simpan(
     method: method,
     tendered: tendered,
     cashierName: cashierName,
+    discount: cart.discount,
   ));
   // Langsung dikosongkan: menekan "kembali" tidak boleh menagih order yang sama lagi.
   cubit.clear();
@@ -467,10 +518,11 @@ Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? 
 
 /// HP: bar di bawah menu berisi jumlah item dan total; ketuk untuk membuka keranjang.
 class _CartBar extends StatelessWidget {
-  const _CartBar({required this.cashierName, this.sales});
+  const _CartBar({required this.cashierName, this.sales, this.approvers});
 
   final SalesRepository? sales;
   final String cashierName;
+  final _Approvers? approvers;
 
   Future<void> _openCart(BuildContext context) {
     final cubit = context.read<CartCubit>();
@@ -486,6 +538,7 @@ class _CartBar extends StatelessWidget {
           child: _CartPanel(
             sales: sales,
             cashierName: cashierName,
+            approvers: approvers,
             beforePay: () => Navigator.of(sheetContext).pop(),
           ),
         ),
@@ -613,6 +666,43 @@ class _TotalRow extends StatelessWidget {
   }
 }
 
+/// Baris diskon di keranjang: label, nama manager yang menyetujui, potongan, dan tombol hapus.
+class _DiscountRow extends StatelessWidget {
+  const _DiscountRow({required this.label, required this.approverName, required this.amount, required this.onRemove});
+
+  final String label;
+  final String approverName;
+
+  /// Potongan dari OrderCalculator (bukan dihitung di widget).
+  final int amount;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label),
+              Text('Disetujui $approverName', style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+        Text(formatRupiah(-amount), key: const Key('total-diskon')),
+        IconButton(
+          key: const Key('remove-discount'),
+          tooltip: 'Hapus diskon',
+          visualDensity: VisualDensity.compact,
+          onPressed: onRemove,
+          icon: const Icon(Icons.close),
+        ),
+      ],
+    );
+  }
+}
 
 /// Teks kecil di bawah nama Cabang: "Tersinkron 2 menit lalu" / "Offline · terakhir sinkron …".
 class SyncIndicator extends StatefulWidget {

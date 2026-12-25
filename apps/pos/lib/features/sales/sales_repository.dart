@@ -64,6 +64,7 @@ class PaidOrder {
     this.method = PaymentMethod.cash,
     this.tendered,
     this.cashierName = '',
+    this.discount,
   }) : assert(method != PaymentMethod.cash || tendered != null, 'tunai wajib berisi uang diterima');
 
   final List<CartLine> lines;
@@ -78,6 +79,9 @@ class PaidOrder {
 
   /// Dicetak di struk.
   final String cashierName;
+
+  /// Diskon Order beserta persetujuannya; besarnya sudah ada di [totals].
+  final ApprovedDiscount? discount;
 
   String get itemsSummary => [for (final l in lines) '${l.qty}× ${l.name}'].join(', ');
 }

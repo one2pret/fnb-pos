@@ -416,6 +416,8 @@ class PosApp extends StatelessWidget {
                   menuRepository: menu ?? menuRepository,
                   syncStatus: syncStatus?.call(),
                   sales: sales,
+                  staff: cashiers ?? cashierDirectory,
+                  pins: pins ?? pinVerifier,
                   onLogout: sales == null ? null : logout,
                   onHistory: sales == null
                       ? null

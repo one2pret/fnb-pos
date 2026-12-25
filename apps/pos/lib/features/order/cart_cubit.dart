@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 
+import '../receipt/receipt_layout.dart' show formatBps;
 import 'menu_repository.dart';
 
 enum OrderType { dineIn, takeaway }
@@ -37,12 +38,45 @@ class CartLine {
   CartLine withQty(int qty) => CartLine(item: item, qty: qty, modifiers: modifiers, variant: variant);
 }
 
+/// Diskon Order yang sudah disetujui manager dengan PIN (spesifikasi: diskon manual dengan PIN manager).
+class ApprovedDiscount {
+  const ApprovedDiscount({
+    required this.discount,
+    required this.reason,
+    required this.approvedBy,
+    required this.approverName,
+  });
+
+  /// Persen (basis poin) atau nominal rupiah; besarnya dihitung [OrderCalculator].
+  final Discount discount;
+
+  /// Alasan yang diisi kasir, mis. "Promo member".
+  final String reason;
+
+  /// user id manager yang memasukkan PIN; disimpan di `orders.discount_approved_by`.
+  final String approvedBy;
+  final String approverName;
+
+  /// Kolom `orders.order_discount_type`.
+  String get dbType => switch (discount) { PercentDiscount() => 'percent', AmountDiscount() => 'amount' };
+
+  /// Kolom `orders.order_discount_value`: basis poin untuk persen, rupiah untuk nominal.
+  int get dbValue => switch (discount) { PercentDiscount(:final bps) => bps, AmountDiscount(:final amount) => amount };
+
+  /// Label di keranjang dan struk, mis. "Diskon 10%" atau "Diskon".
+  String get label => switch (discount) {
+        PercentDiscount(:final bps) => 'Diskon ${formatBps(bps)}',
+        AmountDiscount() => 'Diskon',
+      };
+}
+
 class CartState {
   const CartState({
     required this.lines,
     required this.orderType,
     required this.totals,
     required this.pricing,
+    this.discount,
   });
 
   final List<CartLine> lines;
@@ -53,6 +87,9 @@ class CartState {
 
   /// Pengaturan hitung yang menghasilkan [totals]; disalin ke Order saat disimpan.
   final OutletPricing pricing;
+
+  /// Diskon Order yang sedang berlaku; null = tanpa diskon. Besarnya ada di [OrderTotals.orderDiscount].
+  final ApprovedDiscount? discount;
 
   bool get isEmpty => lines.isEmpty;
 }
@@ -84,6 +121,7 @@ class CartCubit extends Cubit<CartState> {
   }
 
   OutletPricing _pricing;
+  ApprovedDiscount? _discount;
   StreamSubscription<OutletPricing>? _updates;
 
   @override
@@ -135,14 +173,39 @@ class CartCubit extends Cubit<CartState> {
   }
 
   void setOrderType(OrderType type) {
-    emit(CartState(lines: state.lines, orderType: type, totals: state.totals, pricing: state.pricing));
+    emit(CartState(
+      lines: state.lines,
+      orderType: type,
+      totals: state.totals,
+      pricing: state.pricing,
+      discount: state.discount,
+    ));
   }
 
+  /// Memasang Diskon Order yang sudah disetujui manager. Diskon persen ikut menyesuaikan saat
+  /// isi keranjang berubah; diskon nominal tidak pernah melebihi Subtotal (packages/core).
+  /// Diabaikan bila keranjang kosong.
+  void applyDiscount(ApprovedDiscount discount) {
+    if (state.isEmpty) return;
+    _discount = discount;
+    _emitWith(state.lines);
+  }
+
+  /// Membatalkan diskon sebelum bayar. Tidak perlu PIN karena harga kembali normal.
+  void removeDiscount() {
+    _discount = null;
+    _emitWith(state.lines);
+  }
+
+  /// Mengosongkan keranjang, termasuk diskonnya.
   void clear() => _emitWith(const []);
 
   void _emitWith(List<CartLine> lines) {
+    // Order berikutnya tidak boleh mewarisi diskon order sebelumnya.
+    if (lines.isEmpty) _discount = null;
     final totals = _calculator.calculate(
       pricing: _pricing,
+      orderDiscount: _discount?.discount,
       lines: [
         for (final l in lines) OrderLineInput(
             name: l.name,
@@ -157,6 +220,7 @@ class CartCubit extends Cubit<CartState> {
       orderType: state.orderType,
       totals: totals,
       pricing: _pricing,
+      discount: _discount,
     ));
   }
 }
