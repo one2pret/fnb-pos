@@ -169,7 +169,9 @@ Future<void> _editCategory(BuildContext context, AdminCategory? category) async 
       onSave: (v) => cubit.saveCategory(id: category?.id, name: v[0]),
     ),
   );
-  if (saved == true) messenger.showSnackBar(const SnackBar(content: Text('Kategori tersimpan.')));
+  if (saved == true) messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Kategori tersimpan.')));
 }
 
 Future<void> _deleteCategory(BuildContext context, AdminCategory category, int productCount) async {
@@ -185,9 +187,13 @@ Future<void> _deleteCategory(BuildContext context, AdminCategory category, int p
   if (!ok) return;
   try {
     await cubit.deleteCategory(category.id);
-    messenger.showSnackBar(SnackBar(content: Text('Kategori ${category.name} dihapus.')));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Kategori ${category.name} dihapus.')));
   } on MenuAdminFailure catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(menuAdminMessage(e.reason))));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(menuAdminMessage(e.reason))));
   }
 }
 
@@ -277,7 +283,9 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
         _productId = id;
         _saving = false;
       });
-      messenger.showSnackBar(SnackBar(
+      messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
         content: Text(isNew ? 'Produk tersimpan. Tambahkan varian bila perlu.' : 'Produk tersimpan.'),
       ));
     } on MenuAdminFailure catch (e) {
@@ -418,7 +426,9 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
         ),
       ),
     );
-    if (saved == true) messenger.showSnackBar(const SnackBar(content: Text('Varian tersimpan.')));
+    if (saved == true) messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Varian tersimpan.')));
   }
 
   Future<void> _deleteVariant(BuildContext context, AdminVariant variant) async {
@@ -432,9 +442,13 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
     if (!ok) return;
     try {
       await cubit.deleteVariant(variant.id);
-      messenger.showSnackBar(SnackBar(content: Text('Varian ${variant.name} dihapus.')));
+      messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Varian ${variant.name} dihapus.')));
     } on MenuAdminFailure catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(menuAdminMessage(e.reason))));
+      messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(menuAdminMessage(e.reason))));
     }
   }
 }
