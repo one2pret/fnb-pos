@@ -249,6 +249,8 @@ void main() {
 
       await tester.enterText(find.byKey(const Key('discount-pin')), '1234');
       await tester.pump();
+      // Layar uji 800×600: tombol ada di bawah, perlu digulir dulu.
+      await tester.ensureVisible(confirm);
       await tester.tap(confirm);
       await tester.pumpAndSettle();
       expect(find.text('PIN manager salah.'), findsOneWidget);
@@ -256,6 +258,7 @@ void main() {
 
       await tester.enterText(find.byKey(const Key('discount-pin')), '0000');
       await tester.pump();
+      await tester.ensureVisible(confirm);
       await tester.tap(confirm);
       await tester.pumpAndSettle();
       expect(result, isNotNull);
