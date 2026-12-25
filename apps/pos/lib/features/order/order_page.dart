@@ -303,7 +303,11 @@ class _MenuGrid extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      item.soldOut ? 'Habis' : formatRupiah(item.price),
+                      item.soldOut
+                          ? 'Habis'
+                          : item.hasVariants
+                              ? 'dari ${formatRupiah(item.lowestPrice)}'
+                              : formatRupiah(item.price),
                       style: TextStyle(color: item.soldOut ? theme.colorScheme.error : null),
                     ),
                   ],
@@ -318,12 +322,12 @@ class _MenuGrid extends StatelessWidget {
 
 Future<void> _addItem(BuildContext context, MenuItem item) async {
   final cart = context.read<CartCubit>();
-  if (!item.hasModifiers) {
+  if (!item.needsChoice) {
     cart.add(item);
     return;
   }
   final chosen = await showModifierDialog(context, item);
-  if (chosen != null) cart.add(item, modifiers: chosen);
+  if (chosen != null) cart.add(item, modifiers: chosen.modifiers, variant: chosen.variant);
 }
 
 class _CartPanel extends StatelessWidget {
@@ -555,19 +559,19 @@ class _CartLineRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(line.item.name, style: Theme.of(context).textTheme.titleSmall),
+                Text(line.name, style: Theme.of(context).textTheme.titleSmall),
                 if (line.modifiers.isNotEmpty)
                   Text(
                     line.modifiers.map((m) => m.name).join(', '),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
-                Text(formatRupiah(line.item.price)),
+                Text(formatRupiah(line.unitPrice)),
               ],
             ),
           ),
           IconButton.outlined(
             key: Key('cart-dec-$id'),
-            tooltip: 'Kurangi ${line.item.name}',
+            tooltip: 'Kurangi ${line.name}',
             onPressed: () => cubit.decrement(id),
             icon: const Icon(Icons.remove),
           ),
@@ -577,7 +581,7 @@ class _CartLineRow extends StatelessWidget {
           ),
           IconButton.outlined(
             key: Key('cart-inc-$id'),
-            tooltip: 'Tambah ${line.item.name}',
+            tooltip: 'Tambah ${line.name}',
             onPressed: () => cubit.increment(id),
             icon: const Icon(Icons.add),
           ),

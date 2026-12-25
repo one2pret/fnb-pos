@@ -10,6 +10,7 @@ class MenuRows {
     required this.modifierGroups,
     required this.modifiers,
     required this.productModifierGroups,
+    this.variants = const [],
   });
 
   final List<Map<String, Object?>> categories;
@@ -18,6 +19,9 @@ class MenuRows {
   final List<Map<String, Object?>> modifierGroups;
   final List<Map<String, Object?>> modifiers;
   final List<Map<String, Object?>> productModifierGroups;
+
+  /// Tabel `product_variants`.
+  final List<Map<String, Object?>> variants;
 }
 
 /// Kategori untuk Produk tanpa kategori.
@@ -29,6 +33,8 @@ const uncategorizedId = '_lainnya';
 /// - Produk/kategori/modifier yang dihapus (`deleted_at` terisi) tidak tampil;
 ///   Produk nonaktif (`is_active` = 0) tidak tampil.
 /// - Harga = harga Cabang (`outlet_prices` tanpa varian) bila ada, selain itu `base_price`.
+/// - Varian yang belum dihapus ikut, urut `sort_order` lalu nama; harganya = harga Cabang untuk
+///   varian itu (`outlet_prices.variant_id`) bila ada, selain itu `product_variants.price`.
 ///   Sinkron hanya mengirim `outlet_prices` Cabang perangkat ini, jadi tidak perlu filter Cabang.
 /// - Urutan: kategori menurut `sort_order` lalu nama; Produk menurut nama;
 ///   grup modifier menurut urutan di Produk; opsi menurut `sort_order` lalu nama.
@@ -43,6 +49,16 @@ Menu assembleMenu(MenuRows rows) {
     for (final p in rows.outletPrices)
       if (p['variant_id'] == null) asText(p['product_id']): asInt(p['price']),
   };
+
+  final outletVariantPrice = <String, int>{
+    for (final p in rows.outletPrices)
+      if (p['variant_id'] != null) asText(p['variant_id']): asInt(p['price']),
+  };
+
+  final variantRows = <String, List<Map<String, Object?>>>{};
+  for (final v in rows.variants.where(alive)) {
+    variantRows.putIfAbsent(asText(v['product_id']), () => []).add(v);
+  }
 
   final options = <String, List<Map<String, Object?>>>{};
   for (final m in rows.modifiers.where(alive)) {
@@ -79,6 +95,10 @@ Menu assembleMenu(MenuRows rows) {
     for (final c in rows.categories.where(alive)) asText(c['id']): c,
   };
 
+  for (final list in variantRows.values) {
+    list.sort(bySortThenName);
+  }
+
   final items = <MenuItem>[];
   for (final p in rows.products.where(alive)) {
     if (p.containsKey('is_active') && !truthy(p['is_active'])) continue;
@@ -94,6 +114,14 @@ Menu assembleMenu(MenuRows rows) {
       modifierGroups: [
         for (final l in links)
           if (groups[asText(l['modifier_group_id'])] case final g?) g,
+      ],
+      variants: [
+        for (final v in variantRows[id] ?? const <Map<String, Object?>>[])
+          MenuVariant(
+            id: asText(v['id']),
+            name: asText(v['name']),
+            price: outletVariantPrice[asText(v['id'])] ?? asInt(v['price']),
+          ),
       ],
     ));
   }

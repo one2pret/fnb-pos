@@ -15,6 +15,16 @@ class ModifierOption {
   final int price;
 }
 
+/// Varian Produk (mis. "Regular", "Large"). Harganya MENGGANTIKAN harga dasar Produk;
+/// sudah memakai harga Cabang untuk varian ini bila ada.
+class MenuVariant {
+  const MenuVariant({required this.id, required this.name, required this.price});
+
+  final String id;
+  final String name;
+  final int price;
+}
+
 /// Kelompok pilihan modifier pada Produk (mis. "Level pedas").
 /// [minSelect] ≥ 1 berarti wajib dipilih; [maxSelect] == 1 berarti pilih satu (radio).
 class ModifierGroup {
@@ -52,6 +62,7 @@ class MenuItem {
     required this.price,
     this.soldOut = false,
     this.modifierGroups = const [],
+    this.variants = const [],
   });
 
   final String id;
@@ -63,7 +74,22 @@ class MenuItem {
   final bool soldOut;
   final List<ModifierGroup> modifierGroups;
 
+  /// Bila tidak kosong, setiap Baris Order wajib memakai tepat satu varian (GLOSSARY: Varian).
+  final List<MenuVariant> variants;
+
   bool get hasModifiers => modifierGroups.isNotEmpty;
+  bool get hasVariants => variants.isNotEmpty;
+
+  /// Kasir harus memilih sesuatu (varian dan/atau modifier) sebelum Produk masuk keranjang.
+  bool get needsChoice => hasVariants || hasModifiers;
+
+  /// Harga terendah yang bisa dibayar (untuk label "dari Rp…" di grid).
+  int get lowestPrice =>
+      hasVariants ? variants.map((v) => v.price).reduce((a, b) => a < b ? a : b) : price;
+
+  /// Apakah [variant] sah untuk Produk ini: wajib satu dari daftar bila ada varian, null bila tidak ada.
+  bool acceptsVariant(MenuVariant? variant) =>
+      hasVariants ? variant != null && variants.any((v) => v.id == variant.id) : variant == null;
 
   /// Apakah kumpulan id opsi [selectedIds] sah untuk Produk ini: setiap id milik
   /// salah satu grup dan setiap grup terpenuhi aturan min/maks-nya.

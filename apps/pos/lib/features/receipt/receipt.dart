@@ -60,9 +60,9 @@ class ReceiptData {
       items: [
         for (final (i, l) in order.lines.indexed)
           ReceiptItem(
-            name: l.item.name,
+            name: l.name,
             qty: l.qty,
-            unitPrice: l.item.price,
+            unitPrice: l.unitPrice,
             gross: t.lines[i].gross,
             modifiers: [for (final m in l.modifiers) (name: m.name, price: m.price)],
           ),

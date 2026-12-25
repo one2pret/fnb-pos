@@ -79,7 +79,7 @@ class PaidOrder {
   /// Dicetak di struk.
   final String cashierName;
 
-  String get itemsSummary => [for (final l in lines) '${l.qty}× ${l.item.name}'].join(', ');
+  String get itemsSummary => [for (final l in lines) '${l.qty}× ${l.name}'].join(', ');
 }
 
 /// Ringkasan Shift terbuka untuk layar tutup Shift.

@@ -10,6 +10,7 @@ import 'features/device/device_auth.dart';
 import 'features/device/device_registration.dart';
 import 'features/device/device_registry.dart';
 import 'features/device/device_store.dart';
+import 'features/menu_admin/menu_admin_repository.dart';
 import 'features/order/menu_repository.dart';
 import 'features/outlets/supabase_outlet_repository.dart';
 import 'features/owner_login/supabase_owner_auth_repository.dart';
@@ -47,6 +48,7 @@ Future<void> main() async {
       staff: SupabaseStaffRepository(client),
       shifts: SupabaseShiftMonitorRepository(client),
       dailySales: SupabaseDailySalesRepository(client),
+      menuAdmin: SupabaseMenuAdminRepository(client),
       ownerArea: OwnerArea(
         auth: SupabaseOwnerAuthRepository(ownerClient),
         outlets: SupabaseOutletRepository(ownerClient),
@@ -54,6 +56,7 @@ Future<void> main() async {
         shifts: SupabaseShiftMonitorRepository(ownerClient),
         dailySales: SupabaseDailySalesRepository(ownerClient),
         devices: SupabaseDeviceRevoker(ownerClient),
+        menuAdmin: SupabaseMenuAdminRepository(ownerClient),
       ),
       // Dibuka sekali per perangkat terdaftar; tanpa POWERSYNC_URL → menu contoh.
       openSync: powerSyncUrl.isEmpty

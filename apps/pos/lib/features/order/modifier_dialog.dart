@@ -3,16 +3,19 @@ import 'package:material_ui/material_ui.dart';
 
 import 'menu_repository.dart';
 
-/// Menampilkan dialog pilihan modifier untuk [item]. Mengembalikan opsi terpilih
-/// (urut sesuai grup), atau `null` bila kasir membatalkan.
-Future<List<ModifierOption>?> showModifierDialog(BuildContext context, MenuItem item) {
-  return showDialog<List<ModifierOption>>(
+/// Pilihan kasir untuk satu Produk: varian (bila Produk bervarian) dan modifier (urut sesuai grup).
+typedef ItemChoice = ({MenuVariant? variant, List<ModifierOption> modifiers});
+
+/// Menampilkan dialog pilihan varian dan modifier untuk [item]. Mengembalikan pilihan,
+/// atau `null` bila kasir membatalkan.
+Future<ItemChoice?> showModifierDialog(BuildContext context, MenuItem item) {
+  return showDialog<ItemChoice>(
     context: context,
     builder: (_) => ModifierDialog(item: item),
   );
 }
 
-/// Dialog modifier. Hanya memilih opsi dan memeriksa aturan grup (wajib / maksimal);
+/// Dialog varian + modifier. Hanya memilih dan memeriksa aturan (varian wajib satu, grup wajib / maksimal);
 /// harga tidak dihitung di sini — keranjang menghitungnya lewat OrderCalculator.
 class ModifierDialog extends StatefulWidget {
   const ModifierDialog({super.key, required this.item});
@@ -25,8 +28,9 @@ class ModifierDialog extends StatefulWidget {
 
 class _ModifierDialogState extends State<ModifierDialog> {
   final Set<String> _selected = {};
+  MenuVariant? _variant;
 
-  bool get _valid => widget.item.acceptsSelection(_selected);
+  bool get _valid => widget.item.acceptsVariant(_variant) && widget.item.acceptsSelection(_selected);
 
   void _toggle(ModifierGroup group, ModifierOption option) {
     setState(() {
@@ -53,6 +57,24 @@ class _ModifierDialogState extends State<ModifierDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.item.hasVariants) ...[
+                Text('Varian (wajib)', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final v in widget.item.variants)
+                      ChoiceChip(
+                        key: Key('variant-option-${v.id}'),
+                        label: Text('${v.name}  ${formatRupiah(v.price, symbol: true)}'),
+                        selected: _variant?.id == v.id,
+                        onSelected: (_) => setState(() => _variant = v),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
               for (final group in widget.item.modifierGroups) ...[
                 Text(
                   group.isRequired ? '${group.name} (wajib)' : group.name,
@@ -95,11 +117,14 @@ class _ModifierDialogState extends State<ModifierDialog> {
         FilledButton(
           key: const Key('modifier-confirm'),
           onPressed: _valid
-              ? () => Navigator.of(context).pop([
-                    for (final g in widget.item.modifierGroups)
-                      for (final o in g.options)
-                        if (_selected.contains(o.id)) o,
-                  ])
+              ? () => Navigator.of(context).pop((
+                    variant: _variant,
+                    modifiers: [
+                      for (final g in widget.item.modifierGroups)
+                        for (final o in g.options)
+                          if (_selected.contains(o.id)) o,
+                    ],
+                  ))
               : null,
           child: const Text('Tambah'),
         ),

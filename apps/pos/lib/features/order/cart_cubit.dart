@@ -9,21 +9,32 @@ enum OrderType { dineIn, takeaway }
 
 /// Satu Baris Order di keranjang.
 class CartLine {
-  const CartLine({required this.item, required this.qty, this.modifiers = const []});
+  const CartLine({required this.item, required this.qty, this.modifiers = const [], this.variant});
 
   final MenuItem item;
   final int qty;
   final List<ModifierOption> modifiers;
 
-  /// Identitas baris: produk yang sama dengan modifier berbeda = baris berbeda.
-  /// Tanpa modifier, kuncinya sama dengan id produk.
+  /// Varian terpilih; wajib bila Produk punya varian, null bila tidak.
+  final MenuVariant? variant;
+
+  /// Nama yang dicetak dan disimpan di Baris Order, mis. "Es Kopi Susu (Large)".
+  String get name => variant == null ? item.name : '${item.name} (${variant!.name})';
+
+  /// Harga satuan sebelum modifier: harga varian bila ada, selain itu harga Produk.
+  int get unitPrice => variant?.price ?? item.price;
+
+  /// Identitas baris: produk yang sama dengan varian/modifier berbeda = baris berbeda.
+  /// Tanpa varian dan modifier, kuncinya sama dengan id produk.
   String get key {
-    if (modifiers.isEmpty) return item.id;
+    final v = variant;
+    final base = v == null ? item.id : '${item.id}@${v.id}';
+    if (modifiers.isEmpty) return base;
     final ids = modifiers.map((m) => m.id).toList()..sort();
-    return '${item.id}|${ids.join(',')}';
+    return '$base|${ids.join(',')}';
   }
 
-  CartLine withQty(int qty) => CartLine(item: item, qty: qty, modifiers: modifiers);
+  CartLine withQty(int qty) => CartLine(item: item, qty: qty, modifiers: modifiers, variant: variant);
 }
 
 class CartState {
@@ -84,13 +95,17 @@ class CartCubit extends Cubit<CartState> {
   final OrderCalculator _calculator;
 
   /// Menambah satu unit. Melempar [ArgumentError] bila [modifiers] tidak memenuhi
-  /// aturan grup modifier Produk (mis. level pedas wajib belum dipilih).
-  void add(MenuItem item, {List<ModifierOption> modifiers = const []}) {
+  /// aturan grup modifier Produk (mis. level pedas wajib belum dipilih), atau bila
+  /// [variant] tidak sah (Produk bervarian wajib memakai tepat satu variannya).
+  void add(MenuItem item, {List<ModifierOption> modifiers = const [], MenuVariant? variant}) {
     if (item.soldOut) return;
+    if (!item.acceptsVariant(variant)) {
+      throw ArgumentError('Varian tidak sah untuk ${item.name}');
+    }
     if (!item.acceptsSelection({for (final m in modifiers) m.id})) {
       throw ArgumentError('Pilihan modifier tidak memenuhi aturan grup untuk ${item.name}');
     }
-    final line = CartLine(item: item, qty: 1, modifiers: List.unmodifiable(modifiers));
+    final line = CartLine(item: item, qty: 1, modifiers: List.unmodifiable(modifiers), variant: variant);
     final lines = [...state.lines];
     final index = lines.indexWhere((l) => l.key == line.key);
     if (index >= 0) {
@@ -130,8 +145,8 @@ class CartCubit extends Cubit<CartState> {
       pricing: _pricing,
       lines: [
         for (final l in lines) OrderLineInput(
-            name: l.item.name,
-            unitPrice: l.item.price,
+            name: l.name,
+            unitPrice: l.unitPrice,
             qty: l.qty,
             modifiers: [for (final m in l.modifiers) ModifierInput(name: m.name, price: m.price)],
           ),
