@@ -153,6 +153,7 @@ const syncSchema = Schema([
     Column.text('outlet_id'),
     Column.text('order_id'),
     Column.text('product_id'),
+    Column.text('variant_id'),
     Column.text('name'),
     Column.integer('unit_price'),
     Column.integer('qty'),
@@ -212,6 +213,7 @@ const syncSchema = Schema([
 const menuTables = [
   'categories',
   'products',
+  'product_variants',
   'outlet_prices',
   'modifier_groups',
   'modifiers',

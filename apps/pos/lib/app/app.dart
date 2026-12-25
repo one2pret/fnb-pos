@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/daily_sales/daily_sales_page.dart';
 import '../features/daily_sales/daily_sales_repository.dart';
+import '../features/menu_admin/menu_admin_cubit.dart';
+import '../features/menu_admin/menu_admin_page.dart';
+import '../features/menu_admin/menu_admin_repository.dart';
 import '../features/device/detach_device_page.dart';
 import '../features/device/device_auth.dart';
 import '../features/device/device_detacher.dart';
@@ -52,6 +55,7 @@ class ServerServices {
     this.staff,
     this.shifts,
     this.dailySales,
+    this.menuAdmin,
     this.ownerArea,
   });
 
@@ -76,6 +80,9 @@ class ServerServices {
   /// Laporan harian (owner/manager, butuh internet). null = tombol tidak tampil.
   final DailySalesRepository? dailySales;
 
+  /// Kelola menu (owner, butuh internet). null = tombol tidak tampil.
+  final MenuAdminRepository? menuAdmin;
+
   /// Akses owner/manager dari perangkat yang SUDAH terdaftar. Sesinya terpisah dari akun perangkat,
   /// supaya sinkron dan pengiriman transaksi kasir tidak terganggu. null = tombol tidak tampil.
   final OwnerArea? ownerArea;
@@ -90,6 +97,7 @@ class OwnerArea {
     required this.shifts,
     required this.dailySales,
     required this.devices,
+    this.menuAdmin,
   });
 
   final OwnerAuthRepository auth;
@@ -98,6 +106,9 @@ class OwnerArea {
   final ShiftMonitorRepository shifts;
   final DailySalesRepository dailySales;
   final DeviceRevoker devices;
+
+  /// Kelola menu. null = tombol tidak tampil.
+  final MenuAdminRepository? menuAdmin;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -190,6 +201,10 @@ class PosApp extends StatelessWidget {
           null => null,
           final repository => (context, outlet) => _openDailySales(context, outlet, repository),
         },
+        onManageMenu: switch (s.menuAdmin) {
+          null => null,
+          final repository => (context, outlet) => _openMenuAdmin(context, outlet, repository),
+        },
         onSignOut: (context) async {
           final navigator = Navigator.of(context);
           await s.ownerAuth.signOut();
@@ -234,6 +249,15 @@ class PosApp extends StatelessWidget {
   void _openDailySales(BuildContext context, Outlet outlet, DailySalesRepository repository) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => DailySalesPage(outletId: outlet.id, outletName: outlet.name, repository: repository),
+    ));
+  }
+
+  void _openMenuAdmin(BuildContext context, Outlet outlet, MenuAdminRepository repository) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BlocProvider(
+        create: (_) => MenuAdminCubit(repository: repository, tenantId: outlet.tenantId)..load(),
+        child: const MenuAdminPage(),
+      ),
     ));
   }
 
@@ -287,6 +311,10 @@ class PosApp extends StatelessWidget {
                   onSelected: monitor,
                   onMonitorShifts: monitor,
                   onDailySales: (context, outlet) => _openDailySales(context, outlet, area.dailySales),
+                  onManageMenu: switch (area.menuAdmin) {
+                    null => null,
+                    final repository => (context, outlet) => _openMenuAdmin(context, outlet, repository),
+                  },
                   onManagePins: (context, outlet) => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => BlocProvider(
                       create: (_) => StaffPinCubit(repository: area.staff, outlet: outlet)..load(),

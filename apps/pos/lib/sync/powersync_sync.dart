@@ -225,6 +225,7 @@ class PowerSyncMenuRepository implements MenuRepository {
       modifierGroups: await all('modifier_groups'),
       modifiers: await all('modifiers'),
       productModifierGroups: await all('product_modifier_groups'),
+      variants: await all('product_variants'),
     ));
   }
 

@@ -8,6 +8,7 @@ MenuRows rows({
   List<Map<String, Object?>> modifierGroups = const [],
   List<Map<String, Object?>> modifiers = const [],
   List<Map<String, Object?>> productModifierGroups = const [],
+  List<Map<String, Object?>> variants = const [],
 }) =>
     MenuRows(
       categories: categories,
@@ -16,6 +17,7 @@ MenuRows rows({
       modifierGroups: modifierGroups,
       modifiers: modifiers,
       productModifierGroups: productModifierGroups,
+      variants: variants,
     );
 
 void main() {
@@ -101,5 +103,25 @@ void main() {
     final menu = assembleMenu(rows());
     expect(menu.items, isEmpty);
     expect(menu.categories, isEmpty);
+  });
+
+  test('varian: urut sort_order, yang dihapus hilang, harga Cabang per varian menang', () {
+    final menu = assembleMenu(rows(
+      products: [
+        {'id': 'p-kopi', 'category_id': null, 'name': 'Es Kopi Susu', 'base_price': 15000, 'is_active': 1},
+        {'id': 'p-teh', 'category_id': null, 'name': 'Es Teh', 'base_price': 5000, 'is_active': 1},
+      ],
+      variants: [
+        {'id': 'v-lg', 'product_id': 'p-kopi', 'name': 'Large', 'price': 22000, 'sort_order': 2},
+        {'id': 'v-reg', 'product_id': 'p-kopi', 'name': 'Regular', 'price': 18000, 'sort_order': 1},
+        {'id': 'v-hapus', 'product_id': 'p-kopi', 'name': 'Jumbo', 'price': 30000, 'sort_order': 3, 'deleted_at': 'x'},
+      ],
+      outletPrices: [
+        {'product_id': 'p-kopi', 'variant_id': 'v-lg', 'price': 24000},
+      ],
+    ));
+    final kopi = menu.items.firstWhere((i) => i.id == 'p-kopi');
+    expect(kopi.variants.map((v) => '${v.name} ${v.price}'), ['Regular 18000', 'Large 24000']);
+    expect(menu.items.firstWhere((i) => i.id == 'p-teh').variants, isEmpty);
   });
 }
