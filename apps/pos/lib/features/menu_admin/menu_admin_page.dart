@@ -169,9 +169,11 @@ Future<void> _editCategory(BuildContext context, AdminCategory? category) async 
       onSave: (v) => cubit.saveCategory(id: category?.id, name: v[0]),
     ),
   );
-  if (saved == true) messenger
+  if (saved == true) {
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(const SnackBar(content: Text('Kategori tersimpan.')));
+  }
 }
 
 Future<void> _deleteCategory(BuildContext context, AdminCategory category, int productCount) async {
@@ -426,9 +428,11 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
         ),
       ),
     );
-    if (saved == true) messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Varian tersimpan.')));
+    if (saved == true) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Varian tersimpan.')));
+    }
   }
 
   Future<void> _deleteVariant(BuildContext context, AdminVariant variant) async {
