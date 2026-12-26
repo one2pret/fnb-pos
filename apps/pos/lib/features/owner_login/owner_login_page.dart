@@ -31,12 +31,15 @@ String ownerLoginMessage(OwnerLoginState state) {
 
 /// Layar login owner/manager dengan email (butuh internet).
 class OwnerLoginPage extends StatefulWidget {
-  const OwnerLoginPage({super.key, required this.onLoggedIn, this.onCancel});
+  const OwnerLoginPage({super.key, required this.onLoggedIn, this.onCancel, this.onSignUp});
 
   /// Kembali ke layar kasir. null = tombol kembali tidak tampil.
   final void Function(BuildContext context)? onCancel;
 
   final void Function(BuildContext context) onLoggedIn;
+
+  /// Buka pendaftaran usaha baru. null = tombol tidak tampil (mis. di perangkat yang sudah terdaftar).
+  final void Function(BuildContext context)? onSignUp;
 
   @override
   State<OwnerLoginPage> createState() => _OwnerLoginPageState();
@@ -132,6 +135,22 @@ class _OwnerLoginPageState extends State<OwnerLoginPage> {
                               : const Text('Masuk'),
                         ),
                       ),
+                      if (widget.onSignUp case final signUp?) ...[
+                        const SizedBox(height: 16),
+                        const Divider(),
+                        const SizedBox(height: 8),
+                        Text('Belum punya akun usaha?',
+                            style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          key: const Key('owner-sign-up'),
+                          onPressed: busy ? null : () => signUp(context),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Text('Daftar usaha baru'),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
