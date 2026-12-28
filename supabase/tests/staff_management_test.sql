@@ -1,4 +1,4 @@
--- Tes kelola staf (20261225000001_staff_management.sql): nama staf, profil staf nonaktif,
+-- Tes kelola staf (20261228000001_staff_management.sql): nama staf, profil staf nonaktif,
 -- dan penguncian staf yang masih memegang shift terbuka. Aksi dijalankan sebagai role
 -- authenticated supaya RLS dan grant ikut diuji.
 \set ON_ERROR_STOP on

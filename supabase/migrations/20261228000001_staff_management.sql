@@ -1,4 +1,4 @@
--- 20261225000001_staff_management.sql
+-- 20261228000001_staff_management.sql
 -- Kelola staf dari aplikasi (owner/manager): tambah, ubah nama/peran, nonaktifkan/aktifkan lagi.
 --
 -- Penulisan keanggotaan tetap memakai kebijakan RLS yang sudah ada (memberships_write_owner /
