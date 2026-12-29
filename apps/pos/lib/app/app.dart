@@ -40,6 +40,7 @@ import '../features/owner_login/owner_login_page.dart';
 import '../features/pin_login/pin_login_cubit.dart';
 import '../features/pin_login/pin_login_page.dart';
 import '../features/pin_login/pin_login_repository.dart';
+import '../features/printer/receipt_printer.dart';
 import 'theme.dart';
 
 /// Sambungan ke server untuk login owner dan pendaftaran perangkat.
@@ -127,6 +128,7 @@ class PosApp extends StatelessWidget {
     required this.menuRepository,
     this.server,
     this.registration,
+    this.receiptPrinter,
   });
 
   final String outletName;
@@ -141,10 +143,14 @@ class PosApp extends StatelessWidget {
   /// Hasil pendaftaran yang tersimpan di perangkat (dibaca saat aplikasi dibuka).
   final DeviceRegistration? registration;
 
+  /// Printer struk Bluetooth perangkat ini. null = tombol cetak dan menu printer tidak tampil.
+  final ReceiptPrinter? receiptPrinter;
+
   @override
   Widget build(BuildContext context) {
     final s = server;
     final reg = registration;
+    final printer = receiptPrinter;
     final Widget home;
     if (s == null) {
       home = _cashierFlow(outletName, outletPricing);
@@ -158,6 +164,7 @@ class PosApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildPosTheme(),
       home: home,
+      builder: printer == null ? null : (context, child) => ReceiptPrinterScope(printer: printer, child: child!),
     );
   }
 

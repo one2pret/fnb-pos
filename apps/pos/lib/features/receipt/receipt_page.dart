@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../printer/receipt_printer.dart';
 import '../sales/sales_repository.dart';
 import 'receipt.dart';
 import 'receipt_layout.dart';
@@ -52,7 +53,19 @@ class _ReceiptPageState extends State<ReceiptPage> {
                 children: [
                   ReceiptPaper(lines: layoutReceipt(receipt, copy: widget.copy, voidReason: widget.voidReason)),
                   const SizedBox(height: 16),
-                  const Text('Pratinjau kertas 58 mm. Printer belum disambungkan.', textAlign: TextAlign.center),
+                  if (ReceiptPrinterScope.maybeOf(context) case final printer? when printer.supported) ...[
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: PrintReceiptButton(
+                        label: widget.copy ? 'Cetak salinan' : 'Cetak struk',
+                        onPrint: () =>
+                            printer.printReceipt(receipt, copy: widget.copy, voidReason: widget.voidReason),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Pratinjau kertas 58 mm.', textAlign: TextAlign.center),
+                  ] else
+                    const Text('Pratinjau kertas 58 mm. Printer belum disambungkan.', textAlign: TextAlign.center),
                 ],
               ),
             ),
