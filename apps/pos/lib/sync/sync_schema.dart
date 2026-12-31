@@ -230,15 +230,23 @@ const syncSchema = Schema([
   Table.localOnly('receipt_counters', [
     Column.integer('last'),
   ]),
-  // Bill terbuka (pesan dulu, bayar belakangan). Tidak pernah dikirim: saat dibayar, bill menjadi Order
-  // lunas biasa dan barisnya dihapus dalam transaksi yang sama. content = isi keranjang (JSON).
-  Table.localOnly('open_bills', [
+  // Bill terbuka (pesan dulu, bayar belakangan), disimpan di server per Cabang dan disinkron ke semua
+  // tablet Cabang itu (stream outlet_data, hanya status 'open'). Tidak pernah dihapus: dibayar = status
+  // 'paid' + paid_order_id (ditulis setelah Order lunas, dalam transaksi yang sama), dibatalkan = 'cancelled'.
+  // content = isi keranjang (JSON). Bill bukan transaksi uang; uang hanya ada di orders/payments.
+  Table('open_bills', [
+    Column.text('tenant_id'),
+    Column.text('outlet_id'),
+    Column.text('device_id'),
     Column.text('shift_id'),
     Column.text('dining_table_id'),
     Column.text('label'),
     Column.text('order_type'),
+    Column.text('status'),
     Column.integer('grand_total'),
     Column.text('content'),
+    Column.text('paid_order_id'),
+    Column.text('closed_at'),
     Column.text('created_at'),
     Column.text('updated_at'),
   ]),

@@ -47,6 +47,9 @@ streams:
       # Denah meja untuk bill terbuka. Baris terhapus (deleted_at) ikut terkirim dan disaring di aplikasi.
       - SELECT * FROM table_areas WHERE outlet_id IN my_outlet
       - SELECT * FROM dining_tables WHERE outlet_id IN my_outlet
+      # Bill terbuka Cabang ini dari semua tablet (belum dibayar). Bill lunas/batal keluar dari tablet
+      # setelah perubahannya sampai server; barisnya tetap di server untuk owner.
+      - SELECT * FROM open_bills WHERE outlet_id IN my_outlet AND status = 'open'
 
   # Shift terbuka perangkat ini, beserta order dan pembayarannya. Tanpa stream ini, shift dan order
   # hilang dari layar begitu selesai terkirim ke server.

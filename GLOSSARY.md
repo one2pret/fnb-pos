@@ -102,8 +102,9 @@ _Avoid_: table (di kode, bentrok dengan istilah tabel database)
 
 **Bill Terbuka**:
 **Order** dine-in yang disimpan dulu (di **Meja** atau dengan nama pelanggan) dan dibayar belakangan; isinya bisa
-ditambah selama belum dibayar. Disimpan di perangkat sampai lunas, lalu menjadi **Order** lunas biasa. Di kode:
-`open_bill`. UI memakai "bill" karena itu kata yang dipakai kasir.
+ditambah selama belum dibayar. Disimpan di server per **Cabang** (tabel `open_bills`) dan terlihat di semua tablet
+Cabang itu; saat dibayar menjadi **Order** lunas biasa milik tablet yang membayar, dan bill ditandai lunas (bill
+batal tetap tercatat). Bill bukan transaksi uang. Di kode: `open_bill`. UI memakai "bill" karena itu kata yang dipakai kasir.
 _Avoid_: open order, tab, pesanan gantung
 
 **Void Order**:

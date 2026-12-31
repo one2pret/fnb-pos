@@ -50,9 +50,10 @@ int compareNatural(String a, String b) {
 
 /// Bill terbuka: Order dine-in yang disimpan dulu dan dibayar belakangan.
 ///
-/// Disimpan di perangkat ini sampai dibayar (tabel lokal `open_bills`), lalu dikirim ke server sebagai
-/// Order lunas lewat jalur bayar yang sama dengan order biasa. Karena server mengikat Order ke Shift dan
-/// Perangkat, bill hanya bisa dibuka dan dibayar di perangkat tempat bill dibuat.
+/// Disimpan di tabel `open_bills` yang dikirim ke server dan disinkron ke semua tablet Cabang ini, jadi
+/// bill tidak hilang walau data aplikasi terhapus, dan tablet lain bisa melanjutkan atau membayarnya.
+/// Saat dibayar, bill menjadi Order lunas biasa milik Shift tablet yang membayar (jalur bayar yang sama
+/// dengan order biasa), lalu bill ditandai lunas. Bill bukan transaksi uang; uang hanya ada di Order.
 class OpenBill {
   const OpenBill({
     required this.id,
@@ -136,7 +137,7 @@ String? validateBillName(String name) {
 }
 
 // ---------------------------------------------------------------------------
-// Isi bill sebagai JSON (kolom `open_bills.content`). Hanya dibaca perangkat ini.
+// Isi bill sebagai JSON (kolom `open_bills.content`, jsonb di server). Dibaca semua tablet Cabang ini.
 // ---------------------------------------------------------------------------
 
 Map<String, Object?> openBillContentToJson({required List<CartLine> lines, ApprovedDiscount? discount}) => {

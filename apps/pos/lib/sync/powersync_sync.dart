@@ -59,7 +59,7 @@ class SupabasePowerSyncConnector extends PowerSyncBackendConnector {
     unawaited(_client.auth.refreshSession().then((_) {}, onError: (_) {}));
   }
 
-  /// Mengirim Shift dan Order dari antrean lokal. Bila melempar, PowerSync mencoba lagi nanti
+  /// Mengirim Shift, Order, dan bill terbuka dari antrean lokal. Bila melempar, PowerSync mencoba lagi nanti
   /// dan antrean tetap utuh.
   @override
   Future<void> uploadData(PowerSyncDatabase database) async {
@@ -180,7 +180,8 @@ class PowerSyncSync {
       onListen: () {
         subs
           ..add(db.statusStream.listen((_) => push()))
-          ..add(db.onChange(const ['shifts', 'orders', 'local_receipts'], triggerImmediately: true).listen((_) => push()));
+          ..add(db.onChange(const ['shifts', 'orders', 'local_receipts', 'open_bills'], triggerImmediately: true)
+              .listen((_) => push()));
       },
       onCancel: () async {
         for (final s in subs) {
