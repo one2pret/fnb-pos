@@ -18,6 +18,8 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   powersync: ^2.5.0
   path_provider: ^2.1.5
+  # Printer struk thermal Bluetooth Classic (SPP) di Android. Hanya dimuat di platform dengan dart:io.
+  print_bluetooth_thermal: ^1.2.5
   fnb_core:
     path: ../../packages/core
 

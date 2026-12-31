@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../printer/receipt_printer.dart';
 import '../sales/sales_repository.dart';
 import 'cash_payment_cubit.dart';
 
@@ -9,7 +10,16 @@ import 'cash_payment_cubit.dart';
 /// [onSelesai] dipanggil setelah kasir menekan "Selesai" pada layar kembalian —
 /// pemanggil yang memutuskan langkah berikutnya (kembali ke order baru).
 class CashPaymentPage extends StatelessWidget {
-  const CashPaymentPage({super.key, required this.amountDue, required this.onSelesai, this.save, this.saveQris, this.onShowReceipt});
+  const CashPaymentPage({
+    super.key,
+    required this.amountDue,
+    required this.onSelesai,
+    this.save,
+    this.saveQris,
+    this.onShowReceipt,
+    this.printReceipt,
+    this.autoPrint,
+  });
 
   final int amountDue;
 
@@ -23,6 +33,12 @@ class CashPaymentPage extends StatelessWidget {
   /// Membuka struk (nomor struk). null = tombol struk tidak tampil.
   final void Function(BuildContext context, String receiptNo)? onShowReceipt;
 
+  /// Mencetak struk (nomor struk) ke printer Bluetooth. null = tombol cetak tidak tampil.
+  final Future<PrintOutcome> Function(String receiptNo)? printReceipt;
+
+  /// Cetak langsung saat pembayaran berhasil? (pengaturan "Cetak otomatis setelah bayar").
+  final Future<bool> Function()? autoPrint;
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
@@ -31,7 +47,15 @@ class CashPaymentPage extends StatelessWidget {
         appBar: AppBar(title: Text(saveQris == null ? 'Bayar Tunai' : 'Pembayaran')),
         body: BlocBuilder<CashPaymentCubit, CashPaymentState>(
           builder: (context, state) {
-            return state.paid ? _ReceiptView(state: state, onSelesai: onSelesai, onShowReceipt: onShowReceipt) : const _InputView();
+            return state.paid
+                ? _ReceiptView(
+                    state: state,
+                    onSelesai: onSelesai,
+                    onShowReceipt: onShowReceipt,
+                    printReceipt: printReceipt,
+                    autoPrint: autoPrint,
+                  )
+                : const _InputView();
           },
         ),
       ),
@@ -174,11 +198,19 @@ class _InputViewState extends State<_InputView> {
 }
 
 class _ReceiptView extends StatelessWidget {
-  const _ReceiptView({required this.state, required this.onSelesai, this.onShowReceipt});
+  const _ReceiptView({
+    required this.state,
+    required this.onSelesai,
+    this.onShowReceipt,
+    this.printReceipt,
+    this.autoPrint,
+  });
 
   final CashPaymentState state;
   final VoidCallback onSelesai;
   final void Function(BuildContext context, String receiptNo)? onShowReceipt;
+  final Future<PrintOutcome> Function(String receiptNo)? printReceipt;
+  final Future<bool> Function()? autoPrint;
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +237,10 @@ class _ReceiptView extends StatelessWidget {
               _ReceiptRow(label: 'Kembalian', amount: state.change.change, emphasize: true),
             ],
             const SizedBox(height: 24),
+            if ((printReceipt, state.receiptNo) case (final doPrint?, final no?)) ...[
+              PrintReceiptButton(onPrint: () => doPrint(no), autoStart: autoPrint),
+              const SizedBox(height: 12),
+            ],
             if ((onShowReceipt, state.receiptNo) case (final show?, final no?)) ...[
               SizedBox(
                 height: 56,

@@ -15,6 +15,9 @@ import 'features/order/menu_repository.dart';
 import 'features/outlets/supabase_outlet_repository.dart';
 import 'features/owner_login/supabase_owner_auth_repository.dart';
 import 'features/pin_login/pin_login_repository.dart';
+import 'features/printer/printer_settings.dart';
+import 'features/printer/printer_transport_platform.dart';
+import 'features/printer/receipt_printer.dart';
 import 'features/shift_monitor/shift_monitor_repository.dart';
 import 'features/staff_pin/staff_repository.dart';
 import 'sync/powersync_sync.dart';
@@ -87,6 +90,11 @@ Future<void> main() async {
       menuRepository: const InMemoryMenuRepository(sampleMenu),
       server: server,
       registration: registration,
+      // Printer milik perangkat ini; di browser (preview) hanya pratinjau.
+      receiptPrinter: ReceiptPrinter(
+        store: SecurePrinterSettingsStore(),
+        transport: createPlatformPrinterTransport(),
+      ),
     ),
   );
 }

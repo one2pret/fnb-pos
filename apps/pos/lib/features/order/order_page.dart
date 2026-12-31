@@ -15,6 +15,9 @@ import '../pin_login/pin_login_repository.dart';
 import '../sales/close_shift_page.dart';
 import '../sales/sales_repository.dart';
 import '../payment/cash_payment_page.dart';
+import '../printer/printer_settings_cubit.dart';
+import '../printer/printer_settings_page.dart';
+import '../printer/receipt_printer.dart';
 import '../receipt/receipt_page.dart';
 
 /// Layar 2 di mockup "Alur Kasir": kategori, grid menu, dan keranjang dengan total.
@@ -115,6 +118,18 @@ class _OrderPageState extends State<OrderPage> {
               itemBuilder: (_) => [
                 if (widget.onHistory case final onHistory?)
                   PopupMenuItem(onTap: () => onHistory(context), child: const Text('Riwayat & void')),
+                // Lewat onTap: membuka pengaturan printer tidak mengosongkan keranjang.
+                if (ReceiptPrinterScope.maybeOf(context) case final printer?)
+                  PopupMenuItem(
+                    key: const Key('menu-printer'),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => BlocProvider(
+                        create: (_) => PrinterSettingsCubit(printer: printer)..load(),
+                        child: const PrinterSettingsPage(),
+                      ),
+                    )),
+                    child: const Text('Printer struk'),
+                  ),
                 PopupMenuItem(value: onLogout, child: const Text('Kunci layar')),
                 PopupMenuItem(
                   value: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -444,7 +459,7 @@ class _CartPanel extends StatelessWidget {
                             : () {
                                 final navigator = Navigator.of(context);
                                 beforePay?.call();
-                                _bayar(navigator, cubit, sales, cashierName);
+                                _bayar(navigator, cubit, sales, cashierName, ReceiptPrinterScope.maybeOf(context));
                               },
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -489,7 +504,13 @@ Future<String> _simpan(
   return receiptNo;
 }
 
-Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? sales, String cashierName) {
+Future<void> _bayar(
+  NavigatorState navigator,
+  CartCubit cubit,
+  SalesRepository? sales,
+  String cashierName,
+  ReceiptPrinter? printer,
+) {
   // Isi keranjang dibekukan saat layar bayar dibuka: yang disimpan = yang ditagihkan.
   final cart = cubit.state;
   return navigator.push(
@@ -507,6 +528,14 @@ Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? 
             : (context, receiptNo) => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => ReceiptPage(sales: sales, receiptNo: receiptNo),
                 )),
+        printReceipt: (sales == null || printer == null || !printer.supported)
+            ? null
+            : (receiptNo) async {
+                final receipt = await sales.receipt(receiptNo);
+                if (receipt == null) return PrintOutcome.receiptMissing;
+                return printer.printReceipt(receipt);
+              },
+        autoPrint: printer?.autoPrintEnabled,
         onSelesai: () {
           cubit.clear();
           navigator.pop();
