@@ -224,9 +224,9 @@ class _TableCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final b = bill;
     final taken = b != null;
-    return SizedBox(
-      width: 156,
-      height: 104,
+    // Tinggi mengikuti isi (meja terisi punya tiga baris), minimal sama untuk meja kosong.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 156, maxWidth: 156, minHeight: 112),
       child: Card(
         key: Key('table-${table.id}'),
         clipBehavior: Clip.antiAlias,
@@ -247,9 +247,10 @@ class _TableCard extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(table.name, style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 8),
                   if (b == null)
                     Text('Kosong · ${table.seats} kursi', style: theme.textTheme.bodySmall)
                   else ...[
