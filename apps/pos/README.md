@@ -21,6 +21,20 @@ Lalu di `android/app/build.gradle.kts` set `targetSdk = 36` (wajib Google Play s
 
 Data contoh di `lib/main.dart`: Rina (PIN 1234), Dimas (5678), Sari (0000).
 
+## Build APK di laptop sendiri (tanpa menit GitHub Actions)
+
+Sama dengan workflow APK debug, tapi jalan di Mac/Linux sendiri: gratis, tanpa kuota, dan bisa dipakai
+saat GitHub Actions tidak bisa jalan.
+
+```bash
+cp tool/env.apk.example .env.apk   # sekali, lalu isi URL dan publishable key staging
+bash tool/build_apk_local.sh       # hasil: build-local/fnb-pos-debug.apk
+bash tool/build_apk_local.sh --install   # sekalian pasang ke HP lewat USB
+```
+
+Butuh Flutter dan Android Studio (`flutter doctor` hijau untuk Android). APK memakai kunci debug bersama
+yang sama dengan CI, jadi bisa menimpa APK dari GitHub tanpa menghapus data; kunci di `~/.android` tidak diubah.
+
 ## Terhubung ke Supabase (login owner)
 
 Tanpa konfigurasi, aplikasi jalan dalam **mode demo** (langsung ke login PIN). Untuk login owner
