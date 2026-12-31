@@ -2,6 +2,7 @@
 
 POS F&B multi-tenant, offline-first. Pilot 18 Januari 2027.
 
+- **Status terkini, PR yang menunggu, dan sisa pekerjaan pilot: [docs/STATUS.md](docs/STATUS.md)**
 - Aturan proyek & perintah tes: [CLAUDE.md](CLAUDE.md)
 - Spesifikasi: [docs/spec/pos-januari.md](docs/spec/pos-januari.md)
 - Istilah: [GLOSSARY.md](GLOSSARY.md) · Keputusan: [docs/adr/](docs/adr/)

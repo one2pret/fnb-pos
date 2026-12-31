@@ -52,6 +52,8 @@ Konvensi: UUID dibuat di perangkat; uang `bigint`; `tenant_id` di semua tabel bi
 5. Cetak struk; stok Bahan berkurang lewat Pergerakan Stok sesuai Resep.
 6. Tutup Shift: hitung kas, catat Selisih Kas.
 
+Struk 58 mm tercetak ke printer thermal Bluetooth (Classic/SPP, ESC/POS mode teks atau gambar) dari perangkat kasir; pilihan printer disimpan per perangkat (PR #59).
+
 Offline: nomor struk = kode perangkat + tanggal + urutan; antrian upload PowerSync; master data (menu, harga, PIN hash) ada di perangkat; indikator "terakhir sinkron"; peringatan ke owner bila offline > 24 jam.
 
 ## Peran
