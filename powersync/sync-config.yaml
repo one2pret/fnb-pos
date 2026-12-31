@@ -44,6 +44,9 @@ streams:
       - SELECT id, tenant_id, user_id, outlet_id, role, is_active, pin_hash, updated_at FROM memberships WHERE outlet_id IN my_outlet AND is_active = true
       # Nama staf untuk layar "Siapa yang bertugas?". Tanpa nomor HP.
       - SELECT user_id AS id, full_name, updated_at FROM profiles WHERE user_id IN (SELECT user_id FROM memberships WHERE outlet_id IN my_outlet AND is_active = true)
+      # Denah meja untuk bill terbuka. Baris terhapus (deleted_at) ikut terkirim dan disaring di aplikasi.
+      - SELECT * FROM table_areas WHERE outlet_id IN my_outlet
+      - SELECT * FROM dining_tables WHERE outlet_id IN my_outlet
 
   # Shift terbuka perangkat ini, beserta order dan pembayarannya. Tanpa stream ini, shift dan order
   # hilang dari layar begitu selesai terkirim ke server.

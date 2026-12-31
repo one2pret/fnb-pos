@@ -34,13 +34,21 @@ supaya build web jalan), ESC/POS ditulis sendiri di `apps/pos/lib/features/print
 
 ## Menunggu UAT + merge
 
+- **Meja dan simpan bill** (branch `feat/meja-simpan-bill`, tanpa migrasi): owner/manager mengatur meja per Cabang
+  (Owner / Manager > Meja); kasir menyimpan bill di meja atau dengan nama pelanggan, membukanya lagi untuk menambah
+  pesanan, lalu membayarnya. Bill tersimpan di tablet itu sampai dibayar (tabel lokal `open_bills`), lalu dikirim
+  sebagai Order lunas biasa dengan `dining_table_id`. Tutup Shift ditolak selama ada bill terbuka.
+  **Perlu deploy Sync Streams** (`powersync/sync-config.yaml`, tambah `table_areas` + `dining_tables`) di dashboard
+  PowerSync supaya meja muncul di tablet; tanpa itu bill tetap bisa disimpan dengan nama.
+
 - **#55 Kelola staf** (tambah, ubah peran, nonaktifkan; Edge Function `add-staff`, migrasi `20261228000001`).
 - **#58 Pendaftaran usaha baru** dari layar login (tanpa migrasi).
 - Keduanya tidak bentrok satu sama lain maupun dengan main per 31 Des.
 
 ## Belum dikerjakan (lingkup pilot)
 
-- Meja dan simpan bill (open bill), split/merge bill — tabel `dining_tables`/`table_areas` sudah ada, layar belum.
+- Split/merge bill (meja dan simpan bill sudah ada di PR, lihat di atas). Bill terbuka belum terlihat di perangkat
+  lain atau di layar owner, dan belum ada cetak tagihan sebelum bayar.
 - QRIS dinamis + webhook (menunggu keputusan Xendit/Midtrans, issue #1), split payment, refund.
 - Tiket dapur per station + printer dapur (bisa memakai ulang `features/printer`), printer LAN, struk digital.
 - Harga per Cabang dari aplikasi (kasir sudah membaca `outlet_prices`, layar atur belum).

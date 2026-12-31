@@ -51,7 +51,10 @@ List<ReceiptLine> layoutReceipt(
       line(l);
     }
   }
-  line('Tipe : ${switch (r.orderType) { OrderType.dineIn => 'Dine-in', OrderType.takeaway => 'Takeaway' }}');
+  final type = switch (r.orderType) { OrderType.dineIn => 'Dine-in', OrderType.takeaway => 'Takeaway' };
+  for (final l in wrapText('Tipe : $type${r.tableLabel == null ? '' : ' - ${r.tableLabel}'}', columns)) {
+    line(l);
+  }
   rule();
   for (final i in r.items) {
     for (final l in wrapText(i.name, columns)) {

@@ -35,6 +35,8 @@ List<TableRow> rowsForPaidOrder({
         'receipt_no': receiptNo,
         'order_type': switch (order.orderType) { OrderType.dineIn => 'dine_in', OrderType.takeaway => 'takeaway' },
         'status': 'open',
+        if (order.target case final target?)
+          if (target.diningTableId case final tableId?) 'dining_table_id': tableId else 'note': 'Bill: ${target.label}',
         'tax_bps': p.taxBps,
         'prices_include_tax': p.pricesIncludeTax ? 1 : 0,
         'service_charge_bps': p.serviceChargeBps,

@@ -1,5 +1,6 @@
 import 'package:fnb_core/fnb_core.dart';
 
+import '../features/open_bill/open_bill.dart';
 import '../features/order/menu_repository.dart';
 import '../features/pin_login/pin_login_repository.dart';
 import '../features/receipt/receipt.dart';
@@ -103,4 +104,17 @@ class LazySalesRepository implements SalesRepository {
   @override
   Future<void> voidOrder({required String orderId, required String reason, required String approvedBy}) async =>
       (await _inner).voidOrder(orderId: orderId, reason: reason, approvedBy: approvedBy);
+
+  @override
+  Stream<List<DiningTable>> watchDiningTables() =>
+      Stream.fromFuture(_inner).asyncExpand((r) => r.watchDiningTables());
+
+  @override
+  Stream<List<OpenBill>> watchOpenBills() => Stream.fromFuture(_inner).asyncExpand((r) => r.watchOpenBills());
+
+  @override
+  Future<String> saveOpenBill(OpenBillDraft draft) async => (await _inner).saveOpenBill(draft);
+
+  @override
+  Future<void> cancelOpenBill(String id) async => (await _inner).cancelOpenBill(id);
 }
