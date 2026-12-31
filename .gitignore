@@ -11,3 +11,4 @@ key.properties
 supabase/.temp/
 .DS_Store
 .idea/
+build-local/
