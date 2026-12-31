@@ -6,6 +6,7 @@ Aturan proyek untuk agent AI (Claude Code, dsb.) dan developer. Baca file ini se
 
 POS F&B berbentuk SaaS multi-tenant. Satu **tenant** (usaha F&B) punya banyak **cabang** dan **user**; cabang, user, dan perangkat ditagih terpisah. Target pertama: pilot POS + operasional outlet di 1–3 outlet, 18 Januari 2027.
 
+- Status terkini (sudah jalan, menunggu merge, sisa pekerjaan): `docs/STATUS.md` — baca di awal sesi, perbarui di PR fitur.
 - Spesifikasi teknis: `docs/spec/pos-januari.md`
 - Istilah domain: `GLOSSARY.md` — pakai istilah di sana untuk nama kelas, tabel, tes, dan tiket.
 - Keputusan arsitektur: `docs/adr/` — jangan melanggar ADR diam-diam; kalau perlu, usulkan ADR baru.
