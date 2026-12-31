@@ -100,6 +100,12 @@ _Avoid_: delete, hapus
 Tempat duduk bernomor di satu **Cabang**, dikelompokkan per area (Indoor, Teras); **Order** dine-in bisa terikat ke satu meja. Di kode: `dining_table`.
 _Avoid_: table (di kode, bentrok dengan istilah tabel database)
 
+**Bill Terbuka**:
+**Order** dine-in yang disimpan dulu (di **Meja** atau dengan nama pelanggan) dan dibayar belakangan; isinya bisa
+ditambah selama belum dibayar. Disimpan di perangkat sampai lunas, lalu menjadi **Order** lunas biasa. Di kode:
+`open_bill`. UI memakai "bill" karena itu kata yang dipakai kasir.
+_Avoid_: open order, tab, pesanan gantung
+
 **Void Order**:
 Pembatalan **Order** yang sudah lunas, dicatat sebagai baris baru di `order_voids` dengan persetujuan manager; Order asal tetap tercatat lunas. Order yang belum dibayar cukup dibatalkan (status `cancelled`).
 

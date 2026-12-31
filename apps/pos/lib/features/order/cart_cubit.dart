@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 
+import '../open_bill/open_bill.dart';
 import '../receipt/receipt_layout.dart' show formatBps;
 import 'menu_repository.dart';
 
@@ -70,6 +71,21 @@ class ApprovedDiscount {
       };
 }
 
+/// Meja (atau nama bebas) tempat Order di keranjang akan diikat.
+class BillTarget {
+  const BillTarget({required this.label, this.diningTableId});
+
+  BillTarget.table(DiningTable table)
+      : label = table.name,
+        diningTableId = table.id;
+
+  /// "Meja 5" atau nama pelanggan.
+  final String label;
+
+  /// null = bill bernama tanpa meja.
+  final String? diningTableId;
+}
+
 class CartState {
   const CartState({
     required this.lines,
@@ -77,6 +93,8 @@ class CartState {
     required this.totals,
     required this.pricing,
     this.discount,
+    this.target,
+    this.openBillId,
   });
 
   final List<CartLine> lines;
@@ -90,6 +108,12 @@ class CartState {
 
   /// Diskon Order yang sedang berlaku; null = tanpa diskon. Besarnya ada di [OrderTotals.orderDiscount].
   final ApprovedDiscount? discount;
+
+  /// Meja/nama bill terpilih; null = belum dipilih.
+  final BillTarget? target;
+
+  /// Bill terbuka yang sedang dibuka di keranjang; null = order baru.
+  final String? openBillId;
 
   bool get isEmpty => lines.isEmpty;
 }
@@ -122,6 +146,8 @@ class CartCubit extends Cubit<CartState> {
 
   OutletPricing _pricing;
   ApprovedDiscount? _discount;
+  BillTarget? _target;
+  String? _openBillId;
   StreamSubscription<OutletPricing>? _updates;
 
   @override
@@ -172,14 +198,27 @@ class CartCubit extends Cubit<CartState> {
     ]);
   }
 
-  void setOrderType(OrderType type) {
-    emit(CartState(
-      lines: state.lines,
-      orderType: type,
-      totals: state.totals,
-      pricing: state.pricing,
-      discount: state.discount,
-    ));
+  void setOrderType(OrderType type) => _emitState(orderType: type);
+
+  /// Memilih meja atau nama bill. Bisa diganti kapan saja sebelum bill disimpan atau dibayar
+  /// (termasuk memindah bill terbuka ke meja lain).
+  void setTarget(BillTarget target) {
+    _target = target;
+    _emitState();
+  }
+
+  void clearTarget() {
+    _target = null;
+    _emitState();
+  }
+
+  /// Membuka bill terbuka di keranjang: isi, diskon, dan mejanya. Item baru bisa ditambahkan lalu
+  /// bill disimpan lagi atau dibayar.
+  void loadOpenBill(OpenBill bill) {
+    _openBillId = bill.id;
+    _target = BillTarget(label: bill.label, diningTableId: bill.diningTableId);
+    _discount = bill.discount;
+    _emitWith(bill.lines, orderType: bill.orderType);
   }
 
   /// Memasang Diskon Order yang sudah disetujui manager. Diskon persen ikut menyesuaikan saat
@@ -197,10 +236,27 @@ class CartCubit extends Cubit<CartState> {
     _emitWith(state.lines);
   }
 
-  /// Mengosongkan keranjang, termasuk diskonnya.
-  void clear() => _emitWith(const []);
+  /// Mengosongkan keranjang, termasuk diskon, meja, dan bill yang sedang dibuka.
+  /// Bill yang sudah tersimpan tidak berubah.
+  void clear() {
+    _target = null;
+    _openBillId = null;
+    _emitWith(const []);
+  }
 
-  void _emitWith(List<CartLine> lines) {
+  void _emitState({OrderType? orderType}) {
+    emit(CartState(
+      lines: state.lines,
+      orderType: orderType ?? state.orderType,
+      totals: state.totals,
+      pricing: state.pricing,
+      discount: state.discount,
+      target: _target,
+      openBillId: _openBillId,
+    ));
+  }
+
+  void _emitWith(List<CartLine> lines, {OrderType? orderType}) {
     // Order berikutnya tidak boleh mewarisi diskon order sebelumnya.
     if (lines.isEmpty) _discount = null;
     final totals = _calculator.calculate(
@@ -217,10 +273,12 @@ class CartCubit extends Cubit<CartState> {
     );
     emit(CartState(
       lines: List.unmodifiable(lines),
-      orderType: state.orderType,
+      orderType: orderType ?? state.orderType,
       totals: totals,
       pricing: _pricing,
       discount: _discount,
+      target: _target,
+      openBillId: _openBillId,
     ));
   }
 }

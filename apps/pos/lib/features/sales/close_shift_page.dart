@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../open_bill/open_bill.dart';
 import 'sales_repository.dart';
 
 /// Kasir menghitung uang di laci, lalu melihat Selisih Kas dan menutup Shift.
@@ -30,8 +33,24 @@ class _CloseShiftPageState extends State<CloseShiftPage> {
   ShiftSummary? _summary;
   ShiftCash? _cash;
 
+  /// Bill yang belum dibayar; selama ada, Shift tidak bisa ditutup.
+  List<String> _openBills = const [];
+  StreamSubscription<List<OpenBill>>? _bills;
+
+  @override
+  void initState() {
+    super.initState();
+    _bills = widget.sales.watchOpenBills().listen(
+      (bills) {
+        if (mounted) setState(() => _openBills = [for (final b in bills) b.label]);
+      },
+      onError: (Object _) {},
+    );
+  }
+
   @override
   void dispose() {
+    _bills?.cancel();
     _counted.dispose();
     _note.dispose();
     super.dispose();
@@ -45,6 +64,10 @@ class _CloseShiftPageState extends State<CloseShiftPage> {
     });
     try {
       await action();
+    } on ShiftHasOpenBillsException catch (e) {
+      _openBills = e.labels;
+      _step = _Step.count;
+      _error = _openBillsMessage(e.labels);
     } catch (_) {
       _error = failure;
     }
@@ -102,9 +125,22 @@ class _CloseShiftPageState extends State<CloseShiftPage> {
     );
   }
 
+  static String _openBillsMessage(List<String> labels) =>
+      'Masih ada ${labels.length} bill belum dibayar: ${labels.join(', ')}. '
+      'Bayar atau batalkan dulu lewat tombol Meja, lalu tutup shift.';
+
   List<Widget> _countStep() {
     final amount = int.tryParse(_counted.text);
+    final blocked = _openBills.isNotEmpty;
     return [
+      if (blocked && _error == null) ...[
+        Text(
+          _openBillsMessage(_openBills),
+          key: const Key('close-shift-open-bills'),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        const SizedBox(height: 16),
+      ],
       const Text('Hitung semua uang tunai di laci, termasuk modal awal, lalu isi jumlahnya.'),
       const SizedBox(height: 16),
       TextField(
@@ -121,7 +157,7 @@ class _CloseShiftPageState extends State<CloseShiftPage> {
         onChanged: (_) => setState(() {}),
       ),
       const SizedBox(height: 24),
-      _button('review-shift', 'Lanjut', amount == null ? null : _review),
+      _button('review-shift', 'Lanjut', amount == null || blocked ? null : _review),
     ];
   }
 

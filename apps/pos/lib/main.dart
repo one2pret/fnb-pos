@@ -20,6 +20,7 @@ import 'features/printer/printer_transport_platform.dart';
 import 'features/printer/receipt_printer.dart';
 import 'features/shift_monitor/shift_monitor_repository.dart';
 import 'features/staff_pin/staff_repository.dart';
+import 'features/table_admin/table_admin_repository.dart';
 import 'sync/powersync_sync.dart';
 import 'sync/sync_session.dart';
 
@@ -51,6 +52,7 @@ Future<void> main() async {
       staff: SupabaseStaffRepository(client),
       shifts: SupabaseShiftMonitorRepository(client),
       dailySales: SupabaseDailySalesRepository(client),
+      tableAdmin: SupabaseTableAdminRepository(client),
       menuAdmin: SupabaseMenuAdminRepository(client),
       ownerArea: OwnerArea(
         auth: SupabaseOwnerAuthRepository(ownerClient),
@@ -60,6 +62,7 @@ Future<void> main() async {
         dailySales: SupabaseDailySalesRepository(ownerClient),
         devices: SupabaseDeviceRevoker(ownerClient),
         menuAdmin: SupabaseMenuAdminRepository(ownerClient),
+        tableAdmin: SupabaseTableAdminRepository(ownerClient),
       ),
       // Dibuka sekali per perangkat terdaftar; tanpa POWERSYNC_URL → menu contoh.
       openSync: powerSyncUrl.isEmpty
