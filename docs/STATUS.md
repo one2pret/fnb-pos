@@ -25,6 +25,7 @@ Lingkup lengkap: [spec/pos-januari.md](spec/pos-januari.md). Aturan kode: [../CL
 | Transaksi | Buka/tutup Shift dan kas, order tunai tersimpan + terkirim, QRIS statis (perlu verifikasi manager), void dan diskon order dengan PIN manager | #42, #43, #44, #57 |
 | Owner | Pantau shift, laporan penjualan harian, kelola menu (kategori, produk, varian) | #44, #45, #51, #54 |
 | Pajak | PB1 + service charge per Cabang tersinkron ke kasir | #49 |
+| Meja dan bill | Owner/manager atur meja per Cabang; kasir simpan bill di meja atau dengan nama, tambah pesanan, bayar belakangan. Tutup Shift ditolak selama bill dari Shift itu masih terbuka | #62 |
 | Struk | Struk 58 mm (pratinjau, salinan, void); **cetak ke printer thermal Bluetooth** (Menu kasir > Printer struk; mode Teks/Gambar; otomatis setelah bayar; cetak ulang). Diuji Wawan dengan printer "BlueTooth Printer" 58 mm pada 31 Des | #47, #59 |
 | Build | APK hanya di checkpoint; skrip build APK lokal | #56, #60 |
 
@@ -34,12 +35,12 @@ supaya build web jalan), ESC/POS ditulis sendiri di `apps/pos/lib/features/print
 
 ## Menunggu UAT + merge
 
-- **Meja dan simpan bill** (branch `feat/meja-simpan-bill`, tanpa migrasi): owner/manager mengatur meja per Cabang
-  (Owner / Manager > Meja); kasir menyimpan bill di meja atau dengan nama pelanggan, membukanya lagi untuk menambah
-  pesanan, lalu membayarnya. Bill tersimpan di tablet itu sampai dibayar (tabel lokal `open_bills`), lalu dikirim
-  sebagai Order lunas biasa dengan `dining_table_id`. Tutup Shift ditolak selama ada bill terbuka.
-  **Perlu deploy Sync Streams** (`powersync/sync-config.yaml`, tambah `table_areas` + `dining_tables`) di dashboard
-  PowerSync supaya meja muncul di tablet; tanpa itu bill tetap bisa disimpan dengan nama.
+- **Bill terbuka tersimpan di server** (branch `feat/bill-terbuka-server`, migrasi `20261231000001_open_bills`):
+  bill yang belum dibayar disimpan di tabel server `open_bills` per Cabang dan disinkron ke semua tablet Cabang itu,
+  jadi tidak hilang bila data aplikasi terhapus atau tablet rusak, dan tablet lain bisa melanjutkan/membayarnya.
+  Dibayar = Order lunas biasa milik tablet yang membayar, lalu bill ditandai `paid`; dibatalkan = `cancelled`
+  (tetap tercatat, tidak dihapus). Perlu deploy Sync Streams (`powersync/sync-config.yaml`, baris `open_bills`).
+  Merge **setelah #55** (nomor migrasinya lebih tua).
 
 - **#55 Kelola staf** (tambah, ubah peran, nonaktifkan; Edge Function `add-staff`, migrasi `20261228000001`).
 - **#58 Pendaftaran usaha baru** dari layar login (tanpa migrasi).
@@ -47,8 +48,8 @@ supaya build web jalan), ESC/POS ditulis sendiri di `apps/pos/lib/features/print
 
 ## Belum dikerjakan (lingkup pilot)
 
-- Split/merge bill (meja dan simpan bill sudah ada di PR, lihat di atas). Bill terbuka belum terlihat di perangkat
-  lain atau di layar owner, dan belum ada cetak tagihan sebelum bayar.
+- Split/merge bill. Bill terbuka belum tampil di layar owner (datanya sudah ada di server setelah PR di atas), dan
+  belum ada cetak tagihan sebelum bayar. Batalkan bill / kurangi item belum memakai PIN manager.
 - QRIS dinamis + webhook (menunggu keputusan Xendit/Midtrans, issue #1), split payment, refund.
 - Tiket dapur per station + printer dapur (bisa memakai ulang `features/printer`), printer LAN, struk digital.
 - Harga per Cabang dari aplikasi (kasir sudah membaca `outlet_prices`, layar atur belum).

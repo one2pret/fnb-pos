@@ -113,10 +113,15 @@ void main() {
     await cart.close();
 
     expect(await sales.watchOpenBills().first, isEmpty);
-    final order = await db.get('SELECT dining_table_id, status, grand_total FROM orders WHERE receipt_no = ?', [receiptNo]);
+    final order = await db.get('SELECT id, dining_table_id, status, grand_total FROM orders WHERE receipt_no = ?', [receiptNo]);
     expect(order['dining_table_id'], 't-1');
     expect(order['status'], 'paid');
     expect(order['grand_total'], 36300);
+    // Bill tidak dihapus: ditandai lunas dan menunjuk Order-nya, lalu dikirim ke server.
+    final paidBill = await db.get('SELECT status, paid_order_id, closed_at FROM open_bills WHERE id = ?', [id]);
+    expect(paidBill['status'], 'paid');
+    expect(paidBill['paid_order_id'], order['id']);
+    expect(paidBill['closed_at'], isNotNull);
     expect((await sales.receipt(receiptNo))?.tableLabel, 'Meja 1');
 
     // Bill yang sama tidak bisa ditagih dua kali.
@@ -152,6 +157,90 @@ void main() {
     bills = await sales.watchOpenBills().first;
     expect([for (final b in bills) b.label], ['Pak Budi', 'Meja 1']);
     await expectLater(sales.cancelOpenBill(id), throwsA(isA<OpenBillNotFoundException>()));
+    // Bill batal tetap tercatat (untuk owner), tidak dihapus.
+    expect((await db.get('SELECT status FROM open_bills WHERE id = ?', [id]))['status'], 'cancelled');
+    await expectLater(sales.saveOpenBill(draft([_teh], id: id)), throwsA(isA<OpenBillNotFoundException>()));
+  });
+
+  test('bill masuk antrean kirim ke server dengan Cabang, Perangkat, dan Shift; bayar dikirim setelah Order', () async {
+    await sales.openShift(cashierId: 'u-1', openingCash: 0);
+    final shiftId = (await db.get('SELECT id FROM shifts'))['id'];
+    final id = await sales.saveOpenBill(draft([_nasi], label: 'Meja 1', tableId: 't-1'));
+    final bill = (await sales.watchOpenBills().first).single;
+    final cart = CartCubit(pricing: _pricing)..loadOpenBill(bill);
+    await sales.savePaidOrder(PaidOrder(
+      lines: cart.state.lines,
+      orderType: cart.state.orderType,
+      pricing: cart.state.pricing,
+      totals: cart.state.totals,
+      tendered: 30000,
+      target: cart.state.target,
+      openBillId: cart.state.openBillId,
+    ));
+    await cart.close();
+
+    final crud = (await db.getCrudBatch(limit: 1000))!.crud;
+    final billOps = [for (final e in crud) if (e.table == 'open_bills') e];
+    expect(billOps, hasLength(2));
+    expect(billOps.first.op, UpdateType.put);
+    expect(billOps.first.id, id);
+    expect(billOps.first.opData, containsPair('tenant_id', 't-1'));
+    expect(billOps.first.opData, containsPair('outlet_id', 'o-1'));
+    expect(billOps.first.opData, containsPair('device_id', _device.deviceId));
+    expect(billOps.first.opData, containsPair('shift_id', shiftId));
+    expect(billOps.first.opData, containsPair('status', 'open'));
+    expect(billOps.first.opData, containsPair('order_type', 'dine_in'));
+    expect(billOps.last.op, UpdateType.patch);
+    expect(billOps.last.opData, containsPair('status', 'paid'));
+    // Urutan antrean: Order dibuat dan dilunasi lebih dulu, baru bill ditandai lunas.
+    final orderPaid = crud.lastIndexWhere((e) => e.table == 'orders' && e.opData?['status'] == 'paid');
+    expect(orderPaid, greaterThan(-1));
+    expect(crud.indexOf(billOps.last), greaterThan(orderPaid));
+    expect([for (final e in crud) e.op], isNot(contains(UpdateType.delete)));
+  });
+
+  test('bill dari tablet lain di Cabang ini terlihat, memakai meja, dan bisa dibayar di sini', () async {
+    // Baris seperti yang datang dari server (tablet lain, Shift lain).
+    Future<void> synced(String id, String outletId, String label, String? tableId, {String status = 'open'}) =>
+        db.execute(
+          'INSERT INTO open_bills (id, tenant_id, outlet_id, device_id, shift_id, dining_table_id, label, order_type, '
+          'status, grand_total, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [
+            id, 't-1', outletId, 'tablet-lain', 'shift-lain', tableId, label, 'dine_in', status, 27500,
+            '{"v":1,"lines":[{"product_id":"nasi","category_id":"makan","product_name":"Nasi Goreng","base_price":25000,"qty":1,"modifiers":[]}]}',
+            '2026-12-31T01:00:00Z', '2026-12-31T01:00:00Z',
+          ],
+        );
+    await synced('b-lain', 'o-1', 'Meja 2', 't-2');
+    await synced('b-cabang-lain', 'o-2', 'Meja X', null);
+    await synced('b-lunas', 'o-1', 'Meja 9', 't-9', status: 'paid');
+
+    await sales.openShift(cashierId: 'u-1', openingCash: 0);
+    final bills = await sales.watchOpenBills().first;
+    expect([for (final b in bills) b.label], ['Meja 2']);
+    expect(bills.single.lines.single.item.name, 'Nasi Goreng');
+
+    await expectLater(
+      sales.saveOpenBill(draft([_teh], label: 'Meja 2', tableId: 't-2')),
+      throwsA(isA<TableTakenException>()),
+    );
+    // Bill dari Shift tablet lain tidak menahan tutup Shift di tablet ini.
+    expect((await sales.currentShiftSummary()).openBillLabels, isEmpty);
+
+    final cart = CartCubit(pricing: _pricing)..loadOpenBill(bills.single);
+    await sales.savePaidOrder(PaidOrder(
+      lines: cart.state.lines,
+      orderType: cart.state.orderType,
+      pricing: cart.state.pricing,
+      totals: cart.state.totals,
+      tendered: 30000,
+      target: cart.state.target,
+      openBillId: cart.state.openBillId,
+    ));
+    await cart.close();
+    expect(await sales.watchOpenBills().first, isEmpty);
+    expect((await db.get("SELECT status FROM open_bills WHERE id = 'b-lain'"))['status'], 'paid');
+    expect((await db.get("SELECT device_id FROM orders WHERE dining_table_id = 't-2'"))['device_id'], _device.deviceId);
   });
 
   test('tanpa Shift terbuka bill tidak bisa disimpan', () async {

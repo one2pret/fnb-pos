@@ -62,12 +62,11 @@ class PowerSyncSalesRepository implements SalesRepository {
     return _db.writeTransaction((tx) async {
       final shift = await tx.getOptional(_openShiftSql, [_device.deviceId]);
       if (shift == null) throw const NoOpenShiftException();
-      // Bill yang dilunasi hilang dari daftar bill terbuka bersamaan dengan Order lunas tersimpan:
-      // tidak pernah tertagih dua kali, dan tidak pernah hilang tanpa Order.
-      if (order.openBillId case final billId?) {
-        final bill = await tx.getOptional('SELECT id FROM open_bills WHERE id = ?', [billId]);
-        if (bill == null) throw const OpenBillNotFoundException();
-        await tx.execute('DELETE FROM open_bills WHERE id = ?', [billId]);
+      // Bill yang dilunasi keluar dari daftar bill terbuka bersamaan dengan Order lunas tersimpan:
+      // tidak pernah tertagih dua kali di perangkat ini, dan tidak pernah hilang tanpa Order.
+      final billId = order.openBillId;
+      if (billId != null && await tx.getOptional(_openBillByIdSql, [billId]) == null) {
+        throw const OpenBillNotFoundException();
       }
 
       final now = DateTime.now();
@@ -111,6 +110,14 @@ class PowerSyncSalesRepository implements SalesRepository {
       }
       await tx.execute("UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ?",
           [now.toUtc().toIso8601String(), orderId]);
+      // Sesudah Order lunas, supaya di antrean kirim Order sampai server lebih dulu (bill lunas menunjuk Order).
+      if (billId != null) {
+        final at = now.toUtc().toIso8601String();
+        await tx.execute(
+          "UPDATE open_bills SET status = 'paid', paid_order_id = ?, closed_at = ?, updated_at = ? WHERE id = ?",
+          [orderId, at, at, billId],
+        );
+      }
       await tx.execute(
         'INSERT INTO local_receipts (id, shift_id, receipt_no, method, grand_total, items, created_at, content) '
         'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -226,8 +233,8 @@ SELECT s.id AS id, s.opening_cash AS opening_cash,
     SELECT o.id FROM orders o WHERE o.shift_id = s.id AND o.status = 'paid')
     WHERE id NOT IN (SELECT id FROM local_receipts WHERE void_reason IS NOT NULL)) AS order_count,
   (SELECT count(*) FROM local_receipts r WHERE r.shift_id = s.id AND r.void_reason IS NOT NULL) AS void_count,
-  (SELECT group_concat(label, char(10)) FROM (SELECT b.label FROM open_bills b WHERE b.shift_id = s.id ORDER BY b.created_at))
-    AS open_bills
+  (SELECT group_concat(label, char(10)) FROM (SELECT b.label FROM open_bills b
+    WHERE b.shift_id = s.id AND b.status = 'open' ORDER BY b.created_at)) AS open_bills
 FROM shifts s WHERE s.device_id = ? AND s.status = 'open' LIMIT 1''';
 
   static ShiftSummary _summary(Map<String, Object?> row) => ShiftSummary(
@@ -296,12 +303,20 @@ SELECT t.id AS id, t.name AS name, t.seats AS seats, t.sort_order AS sort_order,
         return sortDiningTables(tables);
       });
 
+  /// Semua bill terbuka di Cabang ini, dari tablet mana pun (tersinkron dari server).
   static const _billsSql = '''
 SELECT b.id AS id, b.label AS label, b.dining_table_id AS dining_table_id, b.order_type AS order_type,
        b.grand_total AS grand_total, b.content AS content, b.created_at AS created_at
-  FROM open_bills b JOIN shifts s ON s.id = b.shift_id
- WHERE s.device_id = ? AND s.status = 'open'
+  FROM open_bills b
+ WHERE b.outlet_id = ? AND b.status = 'open'
  ORDER BY b.created_at''';
+
+  static const _openBillByIdSql = "SELECT id FROM open_bills WHERE id = ? AND status = 'open'";
+
+  static String _orderTypeDb(OrderType type) => switch (type) {
+        OrderType.dineIn => 'dine_in',
+        OrderType.takeaway => 'takeaway',
+      };
 
   static OpenBill _bill(Map<String, Object?> r) {
     final content = openBillContentFromJson(jsonDecode(r['content'] as String) as Map<String, dynamic>);
@@ -309,7 +324,7 @@ SELECT b.id AS id, b.label AS label, b.dining_table_id AS dining_table_id, b.ord
       id: r['id'] as String,
       label: r['label'] as String,
       diningTableId: r['dining_table_id'] as String?,
-      orderType: r['order_type'] == OrderType.takeaway.name ? OrderType.takeaway : OrderType.dineIn,
+      orderType: r['order_type'] == 'takeaway' ? OrderType.takeaway : OrderType.dineIn,
       lines: content.lines,
       discount: content.discount,
       grandTotal: (r['grand_total'] as int?) ?? 0,
@@ -319,8 +334,8 @@ SELECT b.id AS id, b.label AS label, b.dining_table_id AS dining_table_id, b.ord
 
   @override
   Stream<List<OpenBill>> watchOpenBills() =>
-      _db.onChange(const ['shifts', 'open_bills'], triggerImmediately: true).asyncMap((_) async => [
-            for (final r in await _db.getAll(_billsSql, [_device.deviceId])) _bill(r),
+      _db.onChange(const ['open_bills'], triggerImmediately: true).asyncMap((_) async => [
+            for (final r in await _db.getAll(_billsSql, [_device.outlet.id])) _bill(r),
           ]);
 
   @override
@@ -329,14 +344,13 @@ SELECT b.id AS id, b.label AS label, b.dining_table_id AS dining_table_id, b.ord
       final shift = await tx.getOptional(_openShiftSql, [_device.deviceId]);
       if (shift == null) throw const NoOpenShiftException();
       if (draft.id case final id?) {
-        if (await tx.getOptional('SELECT id FROM open_bills WHERE id = ?', [id]) == null) {
-          throw const OpenBillNotFoundException();
-        }
+        if (await tx.getOptional(_openBillByIdSql, [id]) == null) throw const OpenBillNotFoundException();
       }
+      // Bill terbuka dari semua tablet Cabang ini yang sudah tersinkron.
       if (draft.diningTableId case final tableId?) {
         final taken = await tx.getOptional(
-          'SELECT label FROM open_bills WHERE shift_id = ? AND dining_table_id = ? AND id IS NOT ?',
-          [shift['id'], tableId, draft.id],
+          "SELECT label FROM open_bills WHERE outlet_id = ? AND status = 'open' AND dining_table_id = ? AND id IS NOT ?",
+          [_device.outlet.id, tableId, draft.id],
         );
         if (taken != null) throw TableTakenException(taken['label'] as String);
       }
@@ -347,16 +361,27 @@ SELECT b.id AS id, b.label AS label, b.dining_table_id AS dining_table_id, b.ord
         await tx.execute(
           'UPDATE open_bills SET label = ?, dining_table_id = ?, order_type = ?, grand_total = ?, content = ?, '
           'updated_at = ? WHERE id = ?',
-          [draft.label, draft.diningTableId, draft.orderType.name, draft.grandTotal, content, now, id],
+          [draft.label, draft.diningTableId, _orderTypeDb(draft.orderType), draft.grandTotal, content, now, id],
         );
         return id;
       }
       final newId = newUuidV4();
-      await tx.execute(
-        'INSERT INTO open_bills (id, shift_id, dining_table_id, label, order_type, grand_total, content, '
-        'created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [newId, shift['id'], draft.diningTableId, draft.label, draft.orderType.name, draft.grandTotal, content, now, now],
-      );
+      final insert = _insert('open_bills', {
+        'id': newId,
+        'tenant_id': _device.outlet.tenantId,
+        'outlet_id': _device.outlet.id,
+        'device_id': _device.deviceId,
+        'shift_id': shift['id'],
+        'dining_table_id': draft.diningTableId,
+        'label': draft.label,
+        'order_type': _orderTypeDb(draft.orderType),
+        'status': 'open',
+        'grand_total': draft.grandTotal,
+        'content': content,
+        'created_at': now,
+        'updated_at': now,
+      });
+      await tx.execute(insert.sql, insert.args);
       return newId;
     });
   }
@@ -364,10 +389,13 @@ SELECT b.id AS id, b.label AS label, b.dining_table_id AS dining_table_id, b.ord
   @override
   Future<void> cancelOpenBill(String id) {
     return _db.writeTransaction((tx) async {
-      if (await tx.getOptional('SELECT id FROM open_bills WHERE id = ?', [id]) == null) {
-        throw const OpenBillNotFoundException();
-      }
-      await tx.execute('DELETE FROM open_bills WHERE id = ?', [id]);
+      if (await tx.getOptional(_openBillByIdSql, [id]) == null) throw const OpenBillNotFoundException();
+      // Tidak dihapus: bill batal tetap tercatat di server (bisa dilihat owner).
+      final now = DateTime.now().toUtc().toIso8601String();
+      await tx.execute(
+        "UPDATE open_bills SET status = 'cancelled', closed_at = ?, updated_at = ? WHERE id = ?",
+        [now, now, id],
+      );
     });
   }
 

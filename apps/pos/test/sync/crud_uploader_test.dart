@@ -28,7 +28,8 @@ class _FakeServer implements RemoteTables {
     _network();
     final row = table(t)[id];
     if (row == null) throw StateError('tidak ada');
-    if (row['status'] == 'paid') throw Exception('order_immutable');
+    if (row['status'] == 'paid' || row['status'] == 'cancelled') throw Exception('order_immutable');
+    if (row['reject'] == true) throw Exception('ditolak server');
     if (row['status'] == 'closed') throw Exception('shift_immutable');
     row.addAll(changes);
   }
@@ -99,5 +100,60 @@ void main() {
       uploadOps(const [(isUpdate: false, table: 'products', id: 'x', data: {})], server),
       throwsStateError,
     );
+  });
+
+  group('bill terbuka', () {
+    const content = '{"v":1,"lines":[{"product_id":"nasi","qty":2}]}';
+
+    test('isi bill (teks JSON di SQLite) dikirim sebagai objek JSON', () async {
+      final server = _FakeServer();
+      await uploadOps(const [
+        (isUpdate: false, table: 'open_bills', id: 'b1', data: {'status': 'open', 'label': 'Meja 1', 'content': content}),
+        (isUpdate: true, table: 'open_bills', id: 'b1', data: {'content': '{"v":1,"lines":[]}', 'grand_total': 0}),
+      ], server);
+      final bill = server.table('open_bills')['b1']!;
+      expect(bill['content'], {'v': 1, 'lines': <Object?>[]});
+      expect(bill['grand_total'], 0);
+    });
+
+    test('bayar bill: Order sampai lebih dulu, bill lunas menunjuk Order; kiriman ulang aman', () async {
+      final server = _FakeServer();
+      final ops = <UploadOp>[
+        (isUpdate: false, table: 'open_bills', id: 'b1', data: {'status': 'open', 'content': content}),
+        ..._order,
+        (isUpdate: true, table: 'open_bills', id: 'b1', data: {'status': 'paid', 'paid_order_id': 'o1'}),
+      ];
+      for (var cut = 0; cut < ops.length; cut++) {
+        final s = _FakeServer()..failAfter = cut;
+        await expectLater(uploadOps(ops, s), throwsA(anything), reason: 'putus setelah $cut operasi');
+        s.failAfter = null;
+        await uploadOps(ops, s);
+        expect(s.table('open_bills')['b1']!['status'], 'paid');
+        expect(s.table('payments'), hasLength(1));
+      }
+      await uploadOps(ops, server);
+      await uploadOps(ops, server);
+      expect(server.table('open_bills')['b1']!['paid_order_id'], 'o1');
+    });
+
+    test('bill sudah dibayar/dibatalkan tablet lain: perubahan dilewati, Order sesudahnya tetap terkirim', () async {
+      final server = _FakeServer();
+      server.table('open_bills')['b1'] = {'id': 'b1', 'status': 'cancelled'};
+      await uploadOps([
+        (isUpdate: true, table: 'open_bills', id: 'b1', data: {'content': content}),
+        ..._order,
+      ], server);
+      expect(server.table('open_bills')['b1']!['status'], 'cancelled');
+      expect(server.table('orders')['o1']!['status'], 'paid');
+    });
+
+    test('bill masih terbuka tetapi ditolak server: dilempar, antrean tidak dibuang', () async {
+      final server = _FakeServer();
+      server.table('open_bills')['b1'] = {'id': 'b1', 'status': 'open', 'reject': true};
+      await expectLater(
+        uploadOps(const [(isUpdate: true, table: 'open_bills', id: 'b1', data: {'content': content})], server),
+        throwsA(anything),
+      );
+    });
   });
 }
