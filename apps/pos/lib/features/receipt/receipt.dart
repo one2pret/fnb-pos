@@ -42,6 +42,7 @@ class ReceiptData {
     this.tendered,
     this.change,
     this.discountLabel,
+    this.tableLabel,
   });
 
   factory ReceiptData.fromOrder(
@@ -58,6 +59,7 @@ class ReceiptData {
       at: at,
       cashierName: order.cashierName,
       orderType: order.orderType,
+      tableLabel: order.target?.label,
       items: [
         for (final (i, l) in order.lines.indexed)
           ReceiptItem(
@@ -89,6 +91,7 @@ class ReceiptData {
         at: DateTime.parse(j['at'] as String),
         cashierName: j['cashier'] as String? ?? '',
         orderType: OrderType.values.byName(j['type'] as String),
+        tableLabel: j['table'] as String?,
         items: [
           for (final i in (j['items'] as List).cast<Map<String, dynamic>>())
             ReceiptItem(
@@ -121,6 +124,9 @@ class ReceiptData {
   final DateTime at;
   final String cashierName;
   final OrderType orderType;
+
+  /// Meja ("Meja 5") atau nama bill; null untuk order tanpa meja dan struk lama.
+  final String? tableLabel;
   final List<ReceiptItem> items;
   final int subtotal;
   final int discount;
@@ -143,6 +149,7 @@ class ReceiptData {
         'at': at.toUtc().toIso8601String(),
         'cashier': cashierName,
         'type': orderType.name,
+        if (tableLabel != null) 'table': tableLabel,
         'items': [
           for (final i in items)
             {

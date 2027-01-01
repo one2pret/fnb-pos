@@ -7,7 +7,7 @@ import 'outlet_repository.dart';
 
 /// Daftar Cabang milik tenant owner yang login.
 class OutletListPage extends StatelessWidget {
-  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.onDailySales, this.onManageMenu, this.onRegisterBusiness, this.notice, this.footer, this.title = 'Pilih Cabang'});
+  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.onDailySales, this.onManageMenu, this.onManageTables, this.onRegisterBusiness, this.notice, this.footer, this.title = 'Pilih Cabang'});
 
   final String title;
 
@@ -24,6 +24,9 @@ class OutletListPage extends StatelessWidget {
   final void Function(BuildContext context, Outlet outlet)? onDailySales;
   /// Buka layar kelola menu (menu berlaku untuk seluruh tenant). null = tombol tidak tampil.
   final void Function(BuildContext context, Outlet outlet)? onManageMenu;
+
+  /// Buka layar kelola meja Cabang. null = tombol tidak tampil.
+  final void Function(BuildContext context, Outlet outlet)? onManageTables;
   final void Function(BuildContext context) onSignOut;
 
   /// Daftarkan usaha baru, ditawarkan saat akun belum punya Cabang. null = tombol tidak tampil.
@@ -102,7 +105,11 @@ class OutletListPage extends StatelessWidget {
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => onSelected(context, outlet),
                         ),
-                        if (onManagePins != null || onMonitorShifts != null || onDailySales != null || onManageMenu != null)
+                        if (onManagePins != null ||
+                            onMonitorShifts != null ||
+                            onDailySales != null ||
+                            onManageMenu != null ||
+                            onManageTables != null)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                             child: Wrap(
@@ -126,6 +133,12 @@ class OutletListPage extends StatelessWidget {
                                     key: Key('manage-menu-${outlet.id}'),
                                     onPressed: () => menu(context, outlet),
                                     child: const Text('Menu'),
+                                  ),
+                                if (onManageTables case final tables?)
+                                  OutlinedButton(
+                                    key: Key('manage-tables-${outlet.id}'),
+                                    onPressed: () => tables(context, outlet),
+                                    child: const Text('Meja'),
                                   ),
                                 if (onManagePins case final manage?)
                                   OutlinedButton(

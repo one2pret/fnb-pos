@@ -11,10 +11,15 @@ import 'modifier_dialog.dart';
 
 import '../../app/layout.dart';
 import '../../sync/sync_state.dart';
+import '../open_bill/open_bill.dart';
+import '../open_bill/tables_page.dart';
 import '../pin_login/pin_login_repository.dart';
 import '../sales/close_shift_page.dart';
 import '../sales/sales_repository.dart';
 import '../payment/cash_payment_page.dart';
+import '../printer/printer_settings_cubit.dart';
+import '../printer/printer_settings_page.dart';
+import '../printer/receipt_printer.dart';
 import '../receipt/receipt_page.dart';
 
 /// Layar 2 di mockup "Alur Kasir": kategori, grid menu, dan keranjang dengan total.
@@ -59,6 +64,9 @@ class OrderPage extends StatefulWidget {
 class _OrderPageState extends State<OrderPage> {
   late final Stream<Menu> _menu = widget.menuRepository.watchMenu();
 
+  /// Jumlah bill terbuka untuk tombol Meja; null = tanpa penyimpanan (mode demo).
+  late final Stream<int>? _openBillCount = widget.sales?.watchOpenBills().map((b) => b.length);
+
   _Approvers? get _approvers => switch ((widget.staff, widget.pins)) {
         (final staff?, final pins?) => (staff: staff, pins: pins),
         _ => null,
@@ -81,6 +89,19 @@ class _OrderPageState extends State<OrderPage> {
           ],
         ),
         actions: [
+          if ((widget.sales, _openBillCount) case (final sales?, final count?))
+            StreamBuilder<int>(
+              stream: count,
+              builder: (context, snapshot) {
+                final n = snapshot.data ?? 0;
+                return TextButton.icon(
+                  key: const Key('tables-button'),
+                  onPressed: () => _chooseTable(context, context.read<CartCubit>(), sales),
+                  icon: const Icon(Icons.table_restaurant_outlined),
+                  label: Text(n == 0 ? 'Meja' : 'Meja ($n)', key: const Key('tables-button-label')),
+                );
+              },
+            ),
           Padding(
             padding: EdgeInsets.only(right: widget.onLogout != null ? 0 : (compact ? 12 : 24)),
             child: Center(
@@ -106,7 +127,7 @@ class _OrderPageState extends State<OrderPage> {
                 // Keranjang berisi akan hilang bila pindah layar.
                 if (!context.read<CartCubit>().state.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Bayar atau kosongkan keranjang dulu.')),
+                    const SnackBar(content: Text('Bayar, simpan bill, atau kosongkan keranjang dulu.')),
                   );
                   return;
                 }
@@ -115,6 +136,18 @@ class _OrderPageState extends State<OrderPage> {
               itemBuilder: (_) => [
                 if (widget.onHistory case final onHistory?)
                   PopupMenuItem(onTap: () => onHistory(context), child: const Text('Riwayat & void')),
+                // Lewat onTap: membuka pengaturan printer tidak mengosongkan keranjang.
+                if (ReceiptPrinterScope.maybeOf(context) case final printer?)
+                  PopupMenuItem(
+                    key: const Key('menu-printer'),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => BlocProvider(
+                        create: (_) => PrinterSettingsCubit(printer: printer)..load(),
+                        child: const PrinterSettingsPage(),
+                      ),
+                    )),
+                    child: const Text('Printer struk'),
+                  ),
                 PopupMenuItem(value: onLogout, child: const Text('Kunci layar')),
                 PopupMenuItem(
                   value: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -360,6 +393,186 @@ Future<void> _openDiscount(BuildContext context, CartCubit cubit, _Approvers app
   if (approved != null) cubit.applyDiscount(approved);
 }
 
+/// Membuka layar Meja. Keranjang kosong: meja terisi membuka bill-nya. Keranjang berisi: hanya memilih
+/// meja kosong (atau meja bill yang sedang dibuka) untuk order di keranjang.
+Future<void> _chooseTable(BuildContext context, CartCubit cubit, SalesRepository sales) async {
+  final state = cubit.state;
+  final choice = await Navigator.of(context).push<TableChoice>(MaterialPageRoute(
+    builder: (_) => TablesPage(
+      sales: sales,
+      currentBillId: state.openBillId,
+      canOpenBills: state.isEmpty && state.openBillId == null,
+    ),
+  ));
+  switch (choice) {
+    case PickTarget(:final target):
+      cubit.setTarget(target);
+      // Meja berarti makan di tempat.
+      if (target.diningTableId != null) cubit.setOrderType(OrderType.dineIn);
+    case OpenExistingBill(:final bill):
+      cubit.loadOpenBill(bill);
+    case null:
+      break;
+  }
+}
+
+void _snack(ScaffoldMessengerState messenger, String text) =>
+    messenger.showSnackBar(SnackBar(content: Text(text)));
+
+/// Menyimpan keranjang sebagai bill terbuka (baru atau perubahan), lalu mengosongkan keranjang.
+Future<void> _saveBill(BuildContext context, CartCubit cubit, SalesRepository sales, VoidCallback? onSaved) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (cubit.state.target == null) {
+    await _chooseTable(context, cubit, sales);
+    if (cubit.state.target == null) return;
+  }
+  final state = cubit.state;
+  final target = state.target!;
+  try {
+    await sales.saveOpenBill(OpenBillDraft(
+      id: state.openBillId,
+      label: target.label,
+      diningTableId: target.diningTableId,
+      orderType: state.orderType,
+      lines: state.lines,
+      discount: state.discount,
+      grandTotal: state.totals.grandTotal,
+    ));
+  } on TableTakenException catch (e) {
+    _snack(messenger, '${target.label} sudah dipakai bill ${e.label}. Pilih meja lain.');
+    return;
+  } on OpenBillNotFoundException {
+    _snack(messenger, 'Bill ini sudah dibayar atau dibatalkan.');
+    cubit.clear();
+    return;
+  } on NoOpenShiftException {
+    _snack(messenger, 'Shift belum dibuka. Bill BELUM tersimpan.');
+    return;
+  } catch (_) {
+    _snack(messenger, 'Bill BELUM tersimpan. Coba lagi.');
+    return;
+  }
+  cubit.clear();
+  onSaved?.call();
+  _snack(messenger, 'Bill ${target.label} disimpan.');
+}
+
+/// Baris meja di keranjang: pilih/ganti meja, dan tutup atau batalkan bill yang sedang dibuka.
+class _BillTargetRow extends StatelessWidget {
+  const _BillTargetRow({required this.state, required this.sales, this.onClosed});
+
+  final CartState state;
+  final SalesRepository sales;
+
+  /// HP: menutup panel keranjang setelah bill dibatalkan.
+  final VoidCallback? onClosed;
+
+  Future<void> _close(BuildContext context) async {
+    final cubit = context.read<CartCubit>();
+    final messenger = ScaffoldMessenger.of(context);
+    final label = state.target?.label ?? 'bill';
+    final billId = state.openBillId;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Tutup $label?'),
+        content: const Text('Item yang belum disimpan tidak ikut tersimpan. Bill tetap ada di daftar Meja.'),
+        actions: [
+          TextButton(
+            key: const Key('cancel-bill'),
+            style: TextButton.styleFrom(foregroundColor: Theme.of(dialogContext).colorScheme.error),
+            onPressed: () => Navigator.of(dialogContext).pop('cancel'),
+            child: const Text('Batalkan bill'),
+          ),
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Kembali')),
+          FilledButton(
+            key: const Key('confirm-close-bill'),
+            onPressed: () => Navigator.of(dialogContext).pop('close'),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+    if (action == 'close') {
+      cubit.clear();
+      return;
+    }
+    if (action != 'cancel' || billId == null || !context.mounted) return;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Batalkan bill $label?'),
+        content: const Text('Semua item di bill ini dihapus dan tidak bisa dikembalikan. '
+            'Lakukan hanya bila pelanggan batal memesan.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Kembali')),
+          FilledButton(
+            key: const Key('confirm-cancel-bill'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Batalkan bill'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await sales.cancelOpenBill(billId);
+    } on OpenBillNotFoundException {
+      // Sudah tidak ada: hasilnya sama.
+    } catch (_) {
+      _snack(messenger, 'Bill BELUM dibatalkan. Coba lagi.');
+      return;
+    }
+    cubit.clear();
+    onClosed?.call();
+    _snack(messenger, 'Bill $label dibatalkan.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final target = state.target;
+    final open = state.openBillId != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('bill-target'),
+              style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
+              onPressed: () => _chooseTable(context, context.read<CartCubit>(), sales),
+              icon: Icon(target?.diningTableId != null ? Icons.table_restaurant : Icons.person_outline),
+              label: Text(
+                target == null ? 'Pilih meja' : (open ? '${target.label} · bill tersimpan' : target.label),
+                key: const Key('bill-target-label'),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          if (open)
+            IconButton(
+              key: const Key('close-bill'),
+              tooltip: 'Tutup bill',
+              onPressed: () => _close(context),
+              icon: const Icon(Icons.close),
+            )
+          else if (target != null)
+            IconButton(
+              key: const Key('clear-target'),
+              tooltip: 'Lepas meja',
+              onPressed: context.read<CartCubit>().clearTarget,
+              icon: const Icon(Icons.close),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CartPanel extends StatelessWidget {
   const _CartPanel({required this.cashierName, this.beforePay, this.sales, this.approvers});
 
@@ -395,6 +608,7 @@ class _CartPanel extends StatelessWidget {
                   onSelectionChanged: (s) => cubit.setOrderType(s.first),
                 ),
               ),
+              if (sales case final sales?) _BillTargetRow(state: state, sales: sales, onClosed: beforePay),
               const Divider(height: 1),
               Expanded(
                 child: state.isEmpty
@@ -435,6 +649,18 @@ class _CartPanel extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 12),
+                    if (sales case final sales?) ...[
+                      SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          key: const Key('save-bill'),
+                          onPressed: state.isEmpty ? null : () => _saveBill(context, cubit, sales, beforePay),
+                          icon: const Icon(Icons.save_outlined),
+                          label: Text(state.openBillId == null ? 'Simpan bill' : 'Simpan perubahan bill'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     SizedBox(
                       height: 56,
                       child: FilledButton(
@@ -444,7 +670,7 @@ class _CartPanel extends StatelessWidget {
                             : () {
                                 final navigator = Navigator.of(context);
                                 beforePay?.call();
-                                _bayar(navigator, cubit, sales, cashierName);
+                                _bayar(navigator, cubit, sales, cashierName, ReceiptPrinterScope.maybeOf(context));
                               },
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -483,13 +709,21 @@ Future<String> _simpan(
     tendered: tendered,
     cashierName: cashierName,
     discount: cart.discount,
+    target: cart.target,
+    openBillId: cart.openBillId,
   ));
   // Langsung dikosongkan: menekan "kembali" tidak boleh menagih order yang sama lagi.
   cubit.clear();
   return receiptNo;
 }
 
-Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? sales, String cashierName) {
+Future<void> _bayar(
+  NavigatorState navigator,
+  CartCubit cubit,
+  SalesRepository? sales,
+  String cashierName,
+  ReceiptPrinter? printer,
+) {
   // Isi keranjang dibekukan saat layar bayar dibuka: yang disimpan = yang ditagihkan.
   final cart = cubit.state;
   return navigator.push(
@@ -507,6 +741,14 @@ Future<void> _bayar(NavigatorState navigator, CartCubit cubit, SalesRepository? 
             : (context, receiptNo) => Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => ReceiptPage(sales: sales, receiptNo: receiptNo),
                 )),
+        printReceipt: (sales == null || printer == null || !printer.supported)
+            ? null
+            : (receiptNo) async {
+                final receipt = await sales.receipt(receiptNo);
+                if (receipt == null) return PrintOutcome.receiptMissing;
+                return printer.printReceipt(receipt);
+              },
+        autoPrint: printer?.autoPrintEnabled,
         onSelesai: () {
           cubit.clear();
           navigator.pop();

@@ -92,6 +92,23 @@ const syncSchema = Schema([
     Column.text('full_name'),
     Column.text('updated_at'),
   ]),
+  // Denah meja Cabang (diatur owner/manager). Baris terhapus (deleted_at) disaring saat dibaca.
+  Table('table_areas', [
+    Column.text('tenant_id'),
+    Column.text('outlet_id'),
+    Column.text('name'),
+    Column.integer('sort_order'),
+    Column.text('deleted_at'),
+  ]),
+  Table('dining_tables', [
+    Column.text('tenant_id'),
+    Column.text('outlet_id'),
+    Column.text('area_id'),
+    Column.text('name'),
+    Column.integer('seats'),
+    Column.integer('sort_order'),
+    Column.text('deleted_at'),
+  ]),
   // --- Ditulis perangkat -----------------------------------------------------
   // Shift terbuka + order dan pembayaran di Shift itu ikut disinkron balik supaya tetap ada setelah terkirim.
   Table('shifts', [
@@ -116,6 +133,8 @@ const syncSchema = Schema([
     Column.text('device_id'),
     Column.text('receipt_no'),
     Column.text('order_type'),
+    Column.text('dining_table_id'),
+    Column.text('note'),
     Column.text('status'),
     Column.integer('tax_bps'),
     Column.integer('prices_include_tax'),
@@ -210,6 +229,18 @@ const syncSchema = Schema([
   // Urutan nomor struk per hari; tidak pernah dikirim.
   Table.localOnly('receipt_counters', [
     Column.integer('last'),
+  ]),
+  // Bill terbuka (pesan dulu, bayar belakangan). Tidak pernah dikirim: saat dibayar, bill menjadi Order
+  // lunas biasa dan barisnya dihapus dalam transaksi yang sama. content = isi keranjang (JSON).
+  Table.localOnly('open_bills', [
+    Column.text('shift_id'),
+    Column.text('dining_table_id'),
+    Column.text('label'),
+    Column.text('order_type'),
+    Column.integer('grand_total'),
+    Column.text('content'),
+    Column.text('created_at'),
+    Column.text('updated_at'),
   ]),
 ]);
 

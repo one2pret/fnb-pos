@@ -25,6 +25,9 @@ import '../features/shift_monitor/shift_monitor_repository.dart';
 import '../features/staff_pin/staff_pin_cubit.dart';
 import '../features/staff_pin/staff_pin_page.dart';
 import '../features/staff_pin/staff_repository.dart';
+import '../features/table_admin/table_admin_cubit.dart';
+import '../features/table_admin/table_admin_page.dart';
+import '../features/table_admin/table_admin_repository.dart';
 import '../sync/sync_session.dart';
 import '../sync/sync_state.dart';
 import '../features/device/device_registration.dart';
@@ -45,6 +48,7 @@ import '../features/owner_login/owner_login_page.dart';
 import '../features/pin_login/pin_login_cubit.dart';
 import '../features/pin_login/pin_login_page.dart';
 import '../features/pin_login/pin_login_repository.dart';
+import '../features/printer/receipt_printer.dart';
 import 'theme.dart';
 
 /// Sambungan ke server untuk login owner dan pendaftaran perangkat.
@@ -60,6 +64,7 @@ class ServerServices {
     this.staff,
     this.shifts,
     this.dailySales,
+    this.tableAdmin,
     this.menuAdmin,
     this.ownerArea,
     this.businessRegistration,
@@ -89,6 +94,9 @@ class ServerServices {
   /// Kelola menu (owner, butuh internet). null = tombol tidak tampil.
   final MenuAdminRepository? menuAdmin;
 
+  /// Kelola meja Cabang (owner/manager, butuh internet). null = tombol tidak tampil.
+  final TableAdminRepository? tableAdmin;
+
   /// Akses owner/manager dari perangkat yang SUDAH terdaftar. Sesinya terpisah dari akun perangkat,
   /// supaya sinkron dan pengiriman transaksi kasir tidak terganggu. null = tombol tidak tampil.
   final OwnerArea? ownerArea;
@@ -107,6 +115,7 @@ class OwnerArea {
     required this.dailySales,
     required this.devices,
     this.menuAdmin,
+    this.tableAdmin,
   });
 
   final OwnerAuthRepository auth;
@@ -118,6 +127,9 @@ class OwnerArea {
 
   /// Kelola menu. null = tombol tidak tampil.
   final MenuAdminRepository? menuAdmin;
+
+  /// Kelola meja. null = tombol tidak tampil.
+  final TableAdminRepository? tableAdmin;
 }
 
 /// Akar aplikasi. Sumber data disuntikkan supaya tes dan produksi memakai jalur yang sama.
@@ -136,6 +148,7 @@ class PosApp extends StatelessWidget {
     required this.menuRepository,
     this.server,
     this.registration,
+    this.receiptPrinter,
   });
 
   final String outletName;
@@ -150,10 +163,14 @@ class PosApp extends StatelessWidget {
   /// Hasil pendaftaran yang tersimpan di perangkat (dibaca saat aplikasi dibuka).
   final DeviceRegistration? registration;
 
+  /// Printer struk Bluetooth perangkat ini. null = tombol cetak dan menu printer tidak tampil.
+  final ReceiptPrinter? receiptPrinter;
+
   @override
   Widget build(BuildContext context) {
     final s = server;
     final reg = registration;
+    final printer = receiptPrinter;
     final Widget home;
     if (s == null) {
       home = _cashierFlow(outletName, outletPricing);
@@ -167,6 +184,7 @@ class PosApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildPosTheme(),
       home: home,
+      builder: printer == null ? null : (context, child) => ReceiptPrinterScope(printer: printer, child: child!),
     );
   }
 
@@ -269,6 +287,10 @@ class PosApp extends StatelessWidget {
           null => null,
           final repository => (context, outlet) => _openMenuAdmin(context, outlet, repository),
         },
+        onManageTables: switch (s.tableAdmin) {
+          null => null,
+          final repository => (context, outlet) => _openTableAdmin(context, outlet, repository),
+        },
         onSignOut: (context) async {
           final navigator = Navigator.of(context);
           await s.ownerAuth.signOut();
@@ -321,6 +343,16 @@ class PosApp extends StatelessWidget {
       builder: (_) => BlocProvider(
         create: (_) => MenuAdminCubit(repository: repository, tenantId: outlet.tenantId)..load(),
         child: const MenuAdminPage(),
+      ),
+    ));
+  }
+
+  void _openTableAdmin(BuildContext context, Outlet outlet, TableAdminRepository repository) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => BlocProvider(
+        create: (_) =>
+            TableAdminCubit(repository: repository, tenantId: outlet.tenantId, outletId: outlet.id)..load(),
+        child: TableAdminPage(outletName: outlet.name),
       ),
     ));
   }
@@ -378,6 +410,10 @@ class PosApp extends StatelessWidget {
                   onManageMenu: switch (area.menuAdmin) {
                     null => null,
                     final repository => (context, outlet) => _openMenuAdmin(context, outlet, repository),
+                  },
+                  onManageTables: switch (area.tableAdmin) {
+                    null => null,
+                    final repository => (context, outlet) => _openTableAdmin(context, outlet, repository),
                   },
                   onManagePins: (context, outlet) => Navigator.of(context).push(MaterialPageRoute<void>(
                     builder: (_) => BlocProvider(

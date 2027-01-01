@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fnb_core/fnb_core.dart';
 
+import '../open_bill/open_bill.dart';
 import '../order/cart_cubit.dart';
 import '../receipt/receipt.dart';
 
@@ -65,6 +66,8 @@ class PaidOrder {
     this.tendered,
     this.cashierName = '',
     this.discount,
+    this.target,
+    this.openBillId,
   }) : assert(method != PaymentMethod.cash || tendered != null, 'tunai wajib berisi uang diterima');
 
   final List<CartLine> lines;
@@ -83,6 +86,12 @@ class PaidOrder {
   /// Diskon Order beserta persetujuannya; besarnya sudah ada di [totals].
   final ApprovedDiscount? discount;
 
+  /// Meja (kolom `orders.dining_table_id`) atau nama bill (`orders.note`); dicetak di struk.
+  final BillTarget? target;
+
+  /// Bill terbuka yang dilunasi; dihapus dari perangkat dalam transaksi yang sama dengan penyimpanan Order.
+  final String? openBillId;
+
   String get itemsSummary => [for (final l in lines) '${l.qty}× ${l.name}'].join(', ');
 }
 
@@ -94,6 +103,7 @@ class ShiftSummary {
     required this.orderCount,
     this.qrisSales = 0,
     this.voidCount = 0,
+    this.openBillLabels = const [],
   });
 
   final int openingCash;
@@ -107,6 +117,9 @@ class ShiftSummary {
   /// Order lunas, tanpa yang di-void.
   final int orderCount;
   final int voidCount;
+
+  /// Bill yang belum dibayar; Shift baru bisa ditutup setelah semuanya dibayar atau dibatalkan.
+  final List<String> openBillLabels;
 }
 
 /// Order sudah di-void, tidak dikenal, atau Shift-nya sudah ditutup.
@@ -144,7 +157,23 @@ abstract interface class SalesRepository {
   Future<ShiftSummary> currentShiftSummary();
 
   /// Menutup Shift terbuka dengan hitungan kas kasir dan mengembalikan Selisih Kas.
+  /// Melempar [ShiftHasOpenBillsException] bila masih ada bill terbuka.
   Future<ShiftCash> closeShift({required int countedCash, String note = ''});
+
+  /// Meja Cabang ini yang belum dihapus, urut area lalu urutan/nama. Kosong bila owner belum menambah meja
+  /// atau belum tersinkron.
+  Stream<List<DiningTable>> watchDiningTables();
+
+  /// Bill terbuka di Shift terbuka perangkat ini, yang paling lama dulu.
+  Stream<List<OpenBill>> watchOpenBills();
+
+  /// Menyimpan bill baru atau perubahan bill dan mengembalikan id-nya.
+  /// Melempar [NoOpenShiftException], [TableTakenException] (meja dipakai bill lain), atau
+  /// [OpenBillNotFoundException] (bill sudah dibayar/dibatalkan).
+  Future<String> saveOpenBill(OpenBillDraft draft);
+
+  /// Membatalkan bill yang belum dibayar. Belum ada apa pun di server, jadi tidak ada yang perlu di-void.
+  Future<void> cancelOpenBill(String id);
 }
 
 /// Nomor struk: kode perangkat + tanggal lokal + urutan harian, mis. `A1B2C3-20261222-0001`.
@@ -182,6 +211,11 @@ class InMemorySalesRepository implements SalesRepository {
   Future<String> savePaidOrder(PaidOrder order) async {
     if (_shift == null) throw const NoOpenShiftException();
     if (failSaves) throw Exception('penyimpanan penuh');
+    if (order.openBillId case final id?) {
+      if (!_bills.containsKey(id)) throw const OpenBillNotFoundException();
+      _bills.remove(id);
+      _billChanges.add(_billList());
+    }
     orders.add(order);
     final receiptNo = formatReceiptNo(deviceCode: 'TEST01', date: DateTime(2026, 12, 22), sequence: orders.length);
     _receipts[receiptNo] = ReceiptData.fromOrder(
@@ -253,6 +287,7 @@ class InMemorySalesRepository implements SalesRepository {
       qrisSales: _sum(PaymentMethod.qrisStatic),
       orderCount: _sold.where((o) => !o.isVoided).length,
       voidCount: _sold.where((o) => o.isVoided).length,
+      openBillLabels: [for (final b in _billList()) b.label],
     );
   }
 
@@ -262,10 +297,62 @@ class InMemorySalesRepository implements SalesRepository {
   @override
   Future<ShiftCash> closeShift({required int countedCash, String note = ''}) async {
     final s = await currentShiftSummary();
+    if (s.openBillLabels.isNotEmpty) throw ShiftHasOpenBillsException(s.openBillLabels);
     closeNote = note;
     _shift = null;
     _sold.clear();
     _changes.add(null);
     return calculateShiftCash(openingCash: s.openingCash, cashSales: s.cashSales, countedCash: countedCash);
+  }
+
+  /// Meja contoh; tes mengisinya langsung.
+  List<DiningTable> tables = const [];
+
+  @override
+  Stream<List<DiningTable>> watchDiningTables() => Stream.value(tables);
+
+  final Map<String, OpenBill> _bills = {};
+  final _billChanges = StreamController<List<OpenBill>>.broadcast();
+  var _billSeq = 0;
+
+  List<OpenBill> _billList() => _bills.values.toList()..sort((a, b) => a.openedAt.compareTo(b.openedAt));
+
+  @override
+  Stream<List<OpenBill>> watchOpenBills() async* {
+    yield _billList();
+    yield* _billChanges.stream;
+  }
+
+  @override
+  Future<String> saveOpenBill(OpenBillDraft draft) async {
+    if (_shift == null) throw const NoOpenShiftException();
+    if (failSaves) throw Exception('penyimpanan penuh');
+    final existing = draft.id == null ? null : _bills[draft.id];
+    if (draft.id != null && existing == null) throw const OpenBillNotFoundException();
+    if (draft.diningTableId case final table?) {
+      for (final b in _bills.values) {
+        if (b.diningTableId == table && b.id != draft.id) throw TableTakenException(b.label);
+      }
+    }
+    final id = draft.id ?? 'bill-${++_billSeq}';
+    _bills[id] = OpenBill(
+      id: id,
+      label: draft.label,
+      diningTableId: draft.diningTableId,
+      orderType: draft.orderType,
+      lines: List.unmodifiable(draft.lines),
+      discount: draft.discount,
+      grandTotal: draft.grandTotal,
+      // Urutan dibuka tetap walau bill diubah.
+      openedAt: existing?.openedAt ?? DateTime(2026, 12, 22, 10).add(Duration(minutes: _billSeq)),
+    );
+    _billChanges.add(_billList());
+    return id;
+  }
+
+  @override
+  Future<void> cancelOpenBill(String id) async {
+    if (_bills.remove(id) == null) throw const OpenBillNotFoundException();
+    _billChanges.add(_billList());
   }
 }
