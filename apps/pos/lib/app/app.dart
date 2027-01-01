@@ -4,6 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/business_signup/business_registration_repository.dart';
+import '../features/business_signup/register_business_cubit.dart';
+import '../features/business_signup/register_business_page.dart';
+import '../features/business_signup/sign_up_cubit.dart';
+import '../features/business_signup/sign_up_page.dart';
 import '../features/daily_sales/daily_sales_page.dart';
 import '../features/daily_sales/daily_sales_repository.dart';
 import '../features/menu_admin/menu_admin_cubit.dart';
@@ -62,6 +67,7 @@ class ServerServices {
     this.tableAdmin,
     this.menuAdmin,
     this.ownerArea,
+    this.businessRegistration,
   });
 
   final OwnerAuthRepository ownerAuth;
@@ -94,6 +100,9 @@ class ServerServices {
   /// Akses owner/manager dari perangkat yang SUDAH terdaftar. Sesinya terpisah dari akun perangkat,
   /// supaya sinkron dan pengiriman transaksi kasir tidak terganggu. null = tombol tidak tampil.
   final OwnerArea? ownerArea;
+
+  /// Pendaftaran usaha baru dari layar login (butuh internet). null = tombol tidak tampil.
+  final BusinessRegistrationRepository? businessRegistration;
 }
 
 /// Layanan untuk owner/manager di perangkat kasir; sesi hanya di memori, hilang saat keluar.
@@ -186,14 +195,69 @@ class PosApp extends StatelessWidget {
         onLoggedIn: (context) => Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(builder: (_) => _outletList(s)),
         ),
+        onSignUp: s.businessRegistration == null
+            ? null
+            : (context) => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => _signUp(s)),
+                ),
       ),
     );
   }
 
-  Widget _outletList(ServerServices s) {
+  /// Pendaftaran usaha baru, langkah 1: akun owner. Konfirmasi email (bila diminta server)
+  /// kembali ke login; selain itu langsung ke data usaha.
+  Widget _signUp(ServerServices s) {
+    return BlocProvider(
+      create: (_) => SignUpCubit(auth: s.ownerAuth),
+      child: SignUpPage(
+        onBackToLogin: (context) => Navigator.of(context).pop(),
+        onSignedIn: (context) => Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => _registerBusiness(s)),
+          (_) => false,
+        ),
+      ),
+    );
+  }
+
+  /// Pendaftaran usaha baru, langkah 2: nama usaha dan Cabang pertama. Setelah itu owner memilih
+  /// Cabang barunya untuk mendaftarkan perangkat ini (alur yang sudah ada).
+  Widget _registerBusiness(ServerServices s) {
+    return BlocProvider(
+      create: (_) => RegisterBusinessCubit(repository: s.businessRegistration!, outlets: s.outlets),
+      child: RegisterBusinessPage(
+        onRegistered: (context) => Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute<void>(
+            builder: (_) => _outletList(
+              s,
+              notice: 'Usaha terdaftar. Ketuk Cabang di bawah untuk mendaftarkan perangkat ini sebagai kasir.',
+            ),
+          ),
+          (_) => false,
+        ),
+        onSignOut: (context) async {
+          final navigator = Navigator.of(context);
+          try {
+            await s.ownerAuth.signOut();
+          } catch (_) {}
+          navigator.pushAndRemoveUntil(
+            MaterialPageRoute<void>(builder: (_) => _ownerLogin(s)),
+            (_) => false,
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _outletList(ServerServices s, {String? notice}) {
     return BlocProvider(
       create: (_) => OutletListCubit(repository: s.outlets)..load(),
       child: OutletListPage(
+        notice: notice,
+        onRegisterBusiness: s.businessRegistration == null
+            ? null
+            : (context) => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => _registerBusiness(s)),
+                ),
         onSelected: (context, outlet) => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => _registerDevice(s, outlet)),
         ),

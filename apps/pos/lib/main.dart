@@ -5,6 +5,7 @@ import 'app/app.dart';
 import 'app/isolated_client.dart';
 import 'app/sample_data.dart';
 import 'app/supabase_config.dart';
+import 'features/business_signup/supabase_business_registration_repository.dart';
 import 'features/daily_sales/daily_sales_repository.dart';
 import 'features/device/device_auth.dart';
 import 'features/device/device_registration.dart';
@@ -54,6 +55,7 @@ Future<void> main() async {
       dailySales: SupabaseDailySalesRepository(client),
       tableAdmin: SupabaseTableAdminRepository(client),
       menuAdmin: SupabaseMenuAdminRepository(client),
+      businessRegistration: SupabaseBusinessRegistrationRepository(client),
       ownerArea: OwnerArea(
         auth: SupabaseOwnerAuthRepository(ownerClient),
         outlets: SupabaseOutletRepository(ownerClient),

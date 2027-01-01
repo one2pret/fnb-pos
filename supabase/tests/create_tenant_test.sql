@@ -81,6 +81,36 @@ end $$;
 reset role;
 
 -- ---------------------------------------------------------------------------
+-- Alur layar "Daftar usaha baru": owner baru menyimpan namanya di profiles (upsert milik sendiri),
+-- lalu create_tenant. Urutan dan hak akses ini yang dipakai aplikasi.
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, email) values ('33333333-0000-0000-0000-000000000003', 'daftar.dari.aplikasi@example.com');
+select set_config('request.jwt.claim.sub', '33333333-0000-0000-0000-000000000003', false);
+set role authenticated;
+do $$
+declare t uuid;
+begin
+  insert into public.profiles (user_id, full_name) values (auth.uid(), 'Kumis')
+    on conflict (user_id) do update set full_name = excluded.full_name;
+  -- Diulang (mis. tombol ditekan lagi setelah sinyal putus) tetap aman.
+  insert into public.profiles (user_id, full_name) values (auth.uid(), 'Pak Kumis')
+    on conflict (user_id) do update set full_name = excluded.full_name;
+  t := public.create_tenant('Bakso Dari Aplikasi', 'Pusat');
+  assert (select full_name from public.profiles where user_id = auth.uid()) = 'Pak Kumis', 'nama owner tidak tersimpan';
+  assert (select count(*) from public.outlets where tenant_id = t) = 1, 'cabang pertama tidak terbentuk';
+  perform pg_temp.ok('owner baru dari aplikasi: simpan nama lalu daftar usaha');
+end $$;
+do $$ begin
+  begin
+    insert into public.profiles (user_id, full_name) values ('33333333-0000-0000-0000-000000000002', 'Menyamar');
+    raise exception 'GAGAL: bisa menulis profil orang lain';
+  exception when insufficient_privilege then
+    perform pg_temp.ok('tidak bisa menulis profil orang lain');
+  end;
+end $$;
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- User lain tidak melihat tenant tersebut
 -- ---------------------------------------------------------------------------
 select set_config('request.jwt.claim.sub', '33333333-0000-0000-0000-000000000002', false);

@@ -7,7 +7,7 @@ import 'outlet_repository.dart';
 
 /// Daftar Cabang milik tenant owner yang login.
 class OutletListPage extends StatelessWidget {
-  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.onDailySales, this.onManageMenu, this.onManageTables, this.footer, this.title = 'Pilih Cabang'});
+  const OutletListPage({super.key, required this.onSelected, required this.onSignOut, this.onManagePins, this.onMonitorShifts, this.onDailySales, this.onManageMenu, this.onManageTables, this.onRegisterBusiness, this.notice, this.footer, this.title = 'Pilih Cabang'});
 
   final String title;
 
@@ -28,6 +28,12 @@ class OutletListPage extends StatelessWidget {
   /// Buka layar kelola meja Cabang. null = tombol tidak tampil.
   final void Function(BuildContext context, Outlet outlet)? onManageTables;
   final void Function(BuildContext context) onSignOut;
+
+  /// Daftarkan usaha baru, ditawarkan saat akun belum punya Cabang. null = tombol tidak tampil.
+  final void Function(BuildContext context)? onRegisterBusiness;
+
+  /// Pesan di atas daftar, mis. setelah usaha baru terdaftar. null = tidak tampil.
+  final String? notice;
 
   @override
   Widget build(BuildContext context) {
@@ -60,14 +66,33 @@ class OutletListPage extends StatelessWidget {
               );
             case OutletListStatus.loaded:
               if (state.outlets.isEmpty) {
-                return const _Message(text: 'Belum ada Cabang untuk akun ini.');
+                return switch (onRegisterBusiness) {
+                  null => const _Message(text: 'Belum ada Cabang untuk akun ini.'),
+                  final register => _Message(
+                      text: 'Akun ini belum punya usaha. Daftarkan usaha dan Cabang pertama untuk mulai.',
+                      action: FilledButton(
+                        key: const Key('outlet-register-business'),
+                        onPressed: () => register(context),
+                        child: const Text('Daftarkan usaha'),
+                      ),
+                    ),
+                };
               }
+              final note = notice;
+              final offset = note == null ? 0 : 1;
               return ListView.separated(
                 padding: const EdgeInsets.all(16),
-                itemCount: state.outlets.length,
+                itemCount: state.outlets.length + offset,
                 separatorBuilder: (context, index) => const SizedBox(height: 8),
-                itemBuilder: (context, i) {
-                  final outlet = state.outlets[i];
+                itemBuilder: (context, index) {
+                  if (note != null && index == 0) {
+                    return Card(
+                      key: const Key('outlet-notice'),
+                      color: Theme.of(context).colorScheme.secondaryContainer,
+                      child: ListTile(leading: const Icon(Icons.check_circle_outline), title: Text(note)),
+                    );
+                  }
+                  final outlet = state.outlets[index - offset];
                   return Card(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
