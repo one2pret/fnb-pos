@@ -38,11 +38,11 @@ jobs:
       # --no-verify-jwt: function memverifikasi JWT sendiri (auth.getUser) karena project memakai
       # kunci penandatangan JWT baru. Kunci rahasia (service role) disuntikkan Supabase ke
       # environment function; TIDAK pernah ada di repo atau aplikasi (CLAUDE.md aturan 6).
-      - name: Deploy register-device dan set-pin
+      - name: Deploy register-device, set-pin, dan add-staff
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          supabase functions deploy register-device set-pin \
+          supabase functions deploy register-device set-pin add-staff \
             --project-ref "${{ steps.ref.outputs.ref }}" \
             --no-verify-jwt \
             --yes

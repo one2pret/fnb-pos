@@ -16,7 +16,7 @@ class OutletListPage extends StatelessWidget {
 
   final void Function(BuildContext context, Outlet outlet) onSelected;
 
-  /// Buka layar atur PIN staf Cabang. null = tombol tidak tampil.
+  /// Buka layar kelola staf Cabang (tambah, peran, nonaktif, PIN). null = tombol tidak tampil.
   final void Function(BuildContext context, Outlet outlet)? onManagePins;
   /// Buka layar pantau Shift Cabang. null = tombol tidak tampil.
   final void Function(BuildContext context, Outlet outlet)? onMonitorShifts;
@@ -119,7 +119,7 @@ class OutletListPage extends StatelessWidget {
                                   OutlinedButton(
                                     key: Key('manage-pins-${outlet.id}'),
                                     onPressed: () => manage(context, outlet),
-                                    child: const Text('PIN staf'),
+                                    child: const Text('Staf'),
                                   ),
                               ],
                             ),
