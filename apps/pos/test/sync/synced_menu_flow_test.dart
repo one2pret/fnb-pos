@@ -130,9 +130,12 @@ void main() {
     expect(find.text(formatRupiah(27000)), findsOneWidget);
     expect(find.text(formatRupiah(25000)), findsNothing);
 
-    // Sinyal putus: penanda berubah, menu tetap ada.
+    // Sinyal putus: mula-mula "Menyambung…", lalu "Offline" bila tidak kembali; menu tetap ada.
     status.add(SyncSnapshot(connected: false, lastSyncedAt: DateTime.now()));
     await tester.pumpAndSettle();
+    expect(find.text('Menyambung…'), findsOneWidget);
+    expect(find.textContaining('Offline'), findsNothing);
+    await tester.pump(reconnectGrace);
     expect(find.textContaining('Offline'), findsOneWidget);
     expect(find.text('Nasi Goreng Server'), findsOneWidget);
 

@@ -73,10 +73,18 @@ class _OrderPageState extends State<OrderPage> {
       };
   String? _categoryId;
 
+  /// Penanda sinkron berpindah tempat saat HP diputar; kunci ini menjaga langganan stream-nya tetap satu.
+  final _syncKey = GlobalKey();
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final compact = isCompactWidth(context);
+    final syncStatus = widget.syncStatus;
+    final indicator = syncStatus == null ? null : SyncIndicator(key: _syncKey, status: syncStatus);
+    // HP: nama kasir dan penanda sinkron mendapat baris sendiri selebar layar. Di samping tombol
+    // keduanya terpotong, termasuk peringatan "ada transaksi belum terkirim".
+    final ownRow = compact && syncStatus != null;
     return Scaffold(
       appBar: AppBar(
         backgroundColor: theme.colorScheme.surface,
@@ -85,9 +93,31 @@ class _OrderPageState extends State<OrderPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(widget.outletName, overflow: TextOverflow.ellipsis),
-            if (widget.syncStatus case final status?) SyncIndicator(status: status),
+            if (indicator != null && !ownRow) indicator,
           ],
         ),
+        bottom: switch (indicator) {
+          final sync? when ownRow => PreferredSize(
+              preferredSize: const Size.fromHeight(28),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        widget.cashierName,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    Text(' · ', style: theme.textTheme.bodySmall),
+                    Expanded(flex: 4, child: sync),
+                  ],
+                ),
+              ),
+            ),
+          _ => null,
+        },
         actions: [
           if ((widget.sales, _openBillCount) case (final sales?, final count?))
             StreamBuilder<int>(
@@ -102,15 +132,16 @@ class _OrderPageState extends State<OrderPage> {
                 );
               },
             ),
-          Padding(
-            padding: EdgeInsets.only(right: widget.onLogout != null ? 0 : (compact ? 12 : 24)),
-            child: Center(
-              child: Text(
-                compact ? widget.cashierName : 'Kasir: ${widget.cashierName}',
-                style: compact ? theme.textTheme.bodyMedium : theme.textTheme.titleMedium,
+          if (!ownRow)
+            Padding(
+              padding: EdgeInsets.only(right: widget.onLogout != null ? 0 : (compact ? 12 : 24)),
+              child: Center(
+                child: Text(
+                  compact ? widget.cashierName : 'Kasir: ${widget.cashierName}',
+                  style: compact ? theme.textTheme.bodyMedium : theme.textTheme.titleMedium,
+                ),
               ),
             ),
-          ),
           if ((widget.sales, widget.onLogout) case (final sales?, final onLogout?))
             PopupMenuButton<void Function()>(
               key: const Key('shift-menu'),
@@ -946,7 +977,7 @@ class _DiscountRow extends StatelessWidget {
   }
 }
 
-/// Teks kecil di bawah nama Cabang: "Tersinkron 2 menit lalu" / "Offline · terakhir sinkron …".
+/// Teks kecil penanda sinkron: "Tersinkron 2 menit lalu" / "Menyambung…" / "Offline · terakhir sinkron …".
 class SyncIndicator extends StatefulWidget {
   const SyncIndicator({super.key, required this.status, this.clock = DateTime.now});
 
@@ -958,41 +989,68 @@ class SyncIndicator extends StatefulWidget {
 }
 
 class _SyncIndicatorState extends State<SyncIndicator> {
-  late final Stream<SyncSnapshot> _status = widget.status;
+  StreamSubscription<SyncSnapshot>? _sub;
+  late final AppLifecycleListener _lifecycle;
   Timer? _tick;
+  Timer? _grace;
+  SyncSnapshot? _snapshot;
+
+  bool get _reconnecting => _grace?.isActive ?? false;
 
   @override
   void initState() {
     super.initState();
+    _sub = widget.status.listen(_onStatus, onError: (Object _) {});
+    // Kembali dari belakang layar: sambungan hampir pasti sudah diputus Android, beri waktu menyambung.
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (_snapshot?.connected == false) setState(_startGrace);
+    });
     // Perbarui "x menit lalu" walau tidak ada kejadian sinkron baru.
     _tick = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() {});
     });
   }
 
+  void _onStatus(SyncSnapshot next) {
+    setState(() {
+      final wasOffline = _snapshot?.connected == false;
+      _snapshot = next;
+      if (next.connected) {
+        _grace?.cancel();
+      } else if (!wasOffline) {
+        _startGrace();
+      }
+    });
+  }
+
+  void _startGrace() {
+    _grace?.cancel();
+    _grace = Timer(reconnectGrace, () {
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   void dispose() {
+    _sub?.cancel();
+    _lifecycle.dispose();
     _tick?.cancel();
+    _grace?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final s = _snapshot;
+    if (s == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    return StreamBuilder<SyncSnapshot>(
-      stream: _status,
-      builder: (context, snapshot) {
-        final s = snapshot.data;
-        if (s == null) return const SizedBox.shrink();
-        return Text(
-          syncLabel(s, widget.clock()),
-          key: const Key('sync-indicator'),
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: s.connected ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error,
-          ),
-        );
-      },
+    return Text(
+      syncLabel(s, widget.clock(), reconnecting: _reconnecting),
+      key: const Key('sync-indicator'),
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: s.connected || _reconnecting ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.error,
+      ),
     );
   }
 }
