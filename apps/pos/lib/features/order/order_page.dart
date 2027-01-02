@@ -355,12 +355,23 @@ class _MenuGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GridView.count(
+    return GridView(
       padding: EdgeInsets.all(compact ? 12 : 16),
-      crossAxisCount: compact ? 2 : 3,
-      mainAxisSpacing: compact ? 8 : 12,
-      crossAxisSpacing: compact ? 8 : 12,
-      childAspectRatio: compact ? 1.4 : 2,
+      // HP: 2 kolom saat tegak, 4 saat dimiringkan. Dengan 2 kolom, kartu di HP miring lebih tinggi dari
+      // ruang yang tersisa dan tertutup bar keranjang.
+      gridDelegate: compact
+          ? const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 220,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 1.4,
+            )
+          : const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 2,
+            ),
       children: [
         for (final item in items)
           Card.outlined(
