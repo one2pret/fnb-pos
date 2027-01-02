@@ -419,9 +419,38 @@ Future<void> _chooseTable(BuildContext context, CartCubit cubit, SalesRepository
 void _snack(ScaffoldMessengerState messenger, String text) =>
     messenger.showSnackBar(SnackBar(content: Text(text)));
 
+/// Cara memberi tahu bahwa bill gagal diubah; dibuat sebelum menunggu penyimpanan.
+/// Di HP ([inSheet]) panel keranjang menutupi SnackBar, jadi pesannya berupa dialog. Tanpa itu kasir
+/// tidak melihat pesan apa pun dan mengira bill sudah tersimpan.
+void Function(String text) _billErrorReporter(BuildContext context, {required bool inSheet}) {
+  final messenger = ScaffoldMessenger.of(context);
+  return (text) {
+    if (!inSheet || !context.mounted) {
+      _snack(messenger, text);
+      return;
+    }
+    unawaited(showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('bill-error'),
+        content: Text(text),
+        actions: [
+          FilledButton(
+            key: const Key('bill-error-ok'),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    ));
+  };
+}
+
 /// Menyimpan keranjang sebagai bill terbuka (baru atau perubahan), lalu mengosongkan keranjang.
+/// [onSaved] hanya diisi di HP: menutup panel keranjang.
 Future<void> _saveBill(BuildContext context, CartCubit cubit, SalesRepository sales, VoidCallback? onSaved) async {
   final messenger = ScaffoldMessenger.of(context);
+  final fail = _billErrorReporter(context, inSheet: onSaved != null);
   if (cubit.state.target == null) {
     await _chooseTable(context, cubit, sales);
     if (cubit.state.target == null) return;
@@ -439,17 +468,17 @@ Future<void> _saveBill(BuildContext context, CartCubit cubit, SalesRepository sa
       grandTotal: state.totals.grandTotal,
     ));
   } on TableTakenException catch (e) {
-    _snack(messenger, '${target.label} sudah dipakai bill ${e.label}. Pilih meja lain.');
+    fail('${target.label} sudah dipakai bill ${e.label}. Pilih meja lain.');
     return;
   } on OpenBillNotFoundException {
-    _snack(messenger, 'Bill ini sudah dibayar atau dibatalkan.');
+    fail('Bill ini sudah dibayar atau dibatalkan.');
     cubit.clear();
     return;
   } on NoOpenShiftException {
-    _snack(messenger, 'Shift belum dibuka. Bill BELUM tersimpan.');
+    fail('Shift belum dibuka. Bill BELUM tersimpan.');
     return;
   } catch (_) {
-    _snack(messenger, 'Bill BELUM tersimpan. Coba lagi.');
+    fail('Bill BELUM tersimpan. Coba lagi.');
     return;
   }
   cubit.clear();
@@ -470,6 +499,7 @@ class _BillTargetRow extends StatelessWidget {
   Future<void> _close(BuildContext context) async {
     final cubit = context.read<CartCubit>();
     final messenger = ScaffoldMessenger.of(context);
+    final fail = _billErrorReporter(context, inSheet: onClosed != null);
     final label = state.target?.label ?? 'bill';
     final billId = state.openBillId;
     final action = await showDialog<String>(
@@ -524,12 +554,21 @@ class _BillTargetRow extends StatelessWidget {
     } on OpenBillNotFoundException {
       // Sudah tidak ada: hasilnya sama.
     } catch (_) {
-      _snack(messenger, 'Bill BELUM dibatalkan. Coba lagi.');
+      fail('Bill BELUM dibatalkan. Coba lagi.');
       return;
     }
     cubit.clear();
     onClosed?.call();
     _snack(messenger, 'Bill $label dibatalkan.');
+  }
+
+  /// Memilih meja belum menyimpan apa pun. Tanpa keterangan, "Meja 1" saja terasa seperti sudah
+  /// tersimpan (temuan UAT 2 Jan 2027).
+  String _targetLabel() {
+    final target = state.target;
+    if (target == null) return 'Pilih meja';
+    if (state.openBillId != null) return '${target.label} · bill tersimpan';
+    return state.isEmpty ? target.label : '${target.label} · belum disimpan';
   }
 
   @override
@@ -547,7 +586,7 @@ class _BillTargetRow extends StatelessWidget {
               onPressed: () => _chooseTable(context, context.read<CartCubit>(), sales),
               icon: Icon(target?.diningTableId != null ? Icons.table_restaurant : Icons.person_outline),
               label: Text(
-                target == null ? 'Pilih meja' : (open ? '${target.label} · bill tersimpan' : target.label),
+                _targetLabel(),
                 key: const Key('bill-target-label'),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -588,13 +627,36 @@ class _CartPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    return LayoutBuilder(builder: (context, constraints) {
+      return _panel(theme, short: constraints.maxHeight < _minPanelHeight);
+    });
+  }
+
+  /// Di bawah tinggi ini (HP dimiringkan) seluruh panel digeser; tanpa itu tombol Simpan bill dan
+  /// Bayar berada di luar layar.
+  static const double _minPanelHeight = 480;
+
+  Widget _panel(ThemeData theme, {required bool short}) {
     return Material(
       color: theme.colorScheme.surface,
       child: BlocBuilder<CartCubit, CartState>(
         builder: (context, state) {
           final cubit = context.read<CartCubit>();
           final t = state.totals;
-          return Column(
+          final items = ListView(
+            shrinkWrap: short,
+            physics: short ? const NeverScrollableScrollPhysics() : null,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              for (var i = 0; i < state.lines.length; i++) _CartLineRow(line: state.lines[i], gross: t.lines[i].gross),
+            ],
+          );
+          const hint = Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: Text('Ketuk menu untuk menambahkan')),
+          );
+          final content = state.isEmpty ? hint : items;
+          final column = Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
@@ -610,17 +672,7 @@ class _CartPanel extends StatelessWidget {
               ),
               if (sales case final sales?) _BillTargetRow(state: state, sales: sales, onClosed: beforePay),
               const Divider(height: 1),
-              Expanded(
-                child: state.isEmpty
-                    ? const Center(child: Text('Ketuk menu untuk menambahkan'))
-                    : ListView(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        children: [
-                          for (var i = 0; i < state.lines.length; i++)
-                            _CartLineRow(line: state.lines[i], gross: t.lines[i].gross),
-                        ],
-                      ),
-              ),
+              if (short) content else Expanded(child: content),
               const Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -686,6 +738,7 @@ class _CartPanel extends StatelessWidget {
               ),
             ],
           );
+          return short ? SingleChildScrollView(child: column) : column;
         },
       ),
     );

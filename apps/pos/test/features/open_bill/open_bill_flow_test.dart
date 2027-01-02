@@ -16,8 +16,12 @@ InMemorySalesRepository _salesWithTables() => InMemorySalesRepository(
         DiningTable(id: 't-2', name: 'Meja 2'),
       ];
 
-Future<void> _pump(WidgetTester tester, InMemorySalesRepository sales) async {
-  tester.view.physicalSize = const Size(1280, 900);
+Future<void> _pump(
+  WidgetTester tester,
+  InMemorySalesRepository sales, {
+  Size size = const Size(1280, 900),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
@@ -129,13 +133,77 @@ void main() {
     await tester.enterText(find.byKey(const Key('named-bill-field')), 'Pak Budi');
     await tester.tap(find.byKey(const Key('named-bill-ok')));
     await tester.pumpAndSettle();
-    expect(_label(tester, 'bill-target-label'), 'Pak Budi');
+    expect(_label(tester, 'bill-target-label'), 'Pak Budi · belum disimpan');
     await tester.tap(find.byKey(const Key('save-bill')));
     await tester.pumpAndSettle();
 
     final bills = await sales.watchOpenBills().first;
     expect([for (final b in bills) b.label], ['Meja 1', 'Pak Budi']);
     expect(bills.last.diningTableId, isNull);
+  });
+
+  testWidgets('HP: memilih meja belum menyimpan bill; Simpan bill mengisi angka Meja', (tester) async {
+    final sales = _salesWithTables();
+    await _pump(tester, sales, size: const Size(360, 780));
+    await tester.tap(find.byKey(const Key('menu-mie-ayam')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cart-bar')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('bill-target')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('table-t-1')));
+    await tester.pumpAndSettle();
+    expect(_label(tester, 'bill-target-label'), 'Meja 1 · belum disimpan');
+    expect(await sales.watchOpenBills().first, isEmpty);
+
+    await tester.tap(find.byKey(const Key('save-bill')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('save-bill')), findsNothing, reason: 'panel keranjang tertutup');
+    expect(find.text('Bill Meja 1 disimpan.'), findsOneWidget);
+    expect(find.text('Keranjang kosong'), findsOneWidget);
+    expect(_label(tester, 'tables-button-label'), 'Meja (1)');
+  });
+
+  testWidgets('HP: gagal menyimpan bill tampil di atas panel keranjang dan isi keranjang tetap', (tester) async {
+    final sales = _salesWithTables()..failSaves = true;
+    await _pump(tester, sales, size: const Size(360, 780));
+    await tester.tap(find.byKey(const Key('menu-mie-ayam')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cart-bar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-bill')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('table-t-1')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('bill-error')), findsOneWidget);
+    expect(find.text('Bill BELUM tersimpan. Coba lagi.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('bill-error-ok')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cart-qty-mie-ayam')), findsOneWidget);
+
+    // Setelah penyimpanan pulih, tombol yang sama berhasil.
+    sales.failSaves = false;
+    await tester.tap(find.byKey(const Key('save-bill')));
+    await tester.pumpAndSettle();
+    expect((await sales.watchOpenBills().first).single.label, 'Meja 1');
+  });
+
+  testWidgets('HP dimiringkan: Simpan bill dan Bayar bisa dicapai dengan menggeser', (tester) async {
+    final sales = _salesWithTables();
+    // Overflow otomatis menggagalkan tes ini.
+    await _pump(tester, sales, size: const Size(812, 360));
+    await tester.tap(find.byKey(const Key('menu-nasi-goreng')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cart-bar')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('pay-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pay-button')).hitTestable(), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('save-bill')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('save-bill')).hitTestable(), findsOneWidget);
   });
 
   testWidgets('tutup shift ditolak selama masih ada bill terbuka', (tester) async {
