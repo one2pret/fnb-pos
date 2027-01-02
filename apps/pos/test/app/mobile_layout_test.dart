@@ -93,6 +93,27 @@ void main() {
     expect(find.text('Keranjang kosong'), findsOneWidget);
   });
 
+  testWidgets('HP dimiringkan: login PIN → pesan → bayar tunai → selesai', (tester) async {
+    usePhone(tester, const Size(812, 360));
+    await pumpDemoApp(tester);
+    await loginRina(tester);
+
+    Future<void> tapKey(String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    await tapKey('menu-nasi-goreng');
+    await tapKey('cart-bar');
+    await tapKey('pay-button');
+    await tapKey('confirm-payment-button');
+    expect(find.text('Pembayaran Berhasil'), findsOneWidget);
+    await tapKey('done-button');
+    expect(find.text('Keranjang kosong'), findsOneWidget);
+  });
+
   testWidgets('HP: pilih kategori lewat chip', (tester) async {
     usePhone(tester);
     await pumpDemoApp(tester);

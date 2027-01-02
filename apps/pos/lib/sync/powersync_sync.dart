@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:fnb_core/fnb_core.dart';
 import 'package:path_provider/path_provider.dart';
@@ -14,6 +14,7 @@ import '../features/order/menu_repository.dart';
 import 'crud_uploader.dart';
 import 'menu_assembler.dart';
 import 'powersync_sales.dart';
+import 'relistenable.dart';
 import 'sync_session.dart';
 import 'synced_staff.dart';
 import 'sync_schema.dart';
@@ -110,6 +111,10 @@ class SupabaseRemoteTables implements RemoteTables {
 class PowerSyncSync {
   PowerSyncSync._(this.db, this.device);
 
+  /// Tanpa sambungan ke server.
+  @visibleForTesting
+  PowerSyncSync.forTest(this.db, this.device);
+
   final PowerSyncDatabase db;
   final DeviceRegistration device;
 
@@ -156,13 +161,15 @@ class PowerSyncSync {
         cashiers: SyncedCashierDirectory(db),
         pins: SyncedPinVerifier(db),
         sales: PowerSyncSalesRepository(db, device),
-        pricing: watchOutletPricing(db, device.outlet.id),
+        pricing: relistenable(() => watchOutletPricing(db, device.outlet.id)),
         hasPendingUploads: () => hasPendingUploads(db),
         wipe: db.disconnectAndClear,
       );
 
   /// Status baru dikirim saat koneksi berubah atau ada Shift/Order yang disimpan.
-  Stream<SyncSnapshot> get status {
+  Stream<SyncSnapshot> get status => relistenable(_watchStatus);
+
+  Stream<SyncSnapshot> _watchStatus() {
     late final StreamController<SyncSnapshot> out;
     final subs = <StreamSubscription<void>>[];
     Future<void> push() async {

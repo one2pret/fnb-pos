@@ -5,6 +5,7 @@ import '../features/order/menu_repository.dart';
 import '../features/pin_login/pin_login_repository.dart';
 import '../features/receipt/receipt.dart';
 import '../features/sales/sales_repository.dart';
+import 'relistenable.dart';
 import 'sync_state.dart';
 
 /// Hasil membuka sinkron untuk perangkat terdaftar: menu, staf + PIN, dan status sinkron — semuanya lokal.
@@ -24,12 +25,15 @@ class SyncSession {
   static Future<void> _nothingToWipe() async {}
 
   final MenuRepository menu;
+
+  /// Didengarkan lagi setiap kasir masuk, jadi harus boleh didengarkan berkali-kali ([relistenable]).
   final Stream<SyncSnapshot> status;
   final CashierDirectory cashiers;
   final PinVerifier pins;
   final SalesRepository sales;
 
   /// Pajak, service, dan pembulatan Cabang; berubah saat owner mengubahnya di server.
+  /// Seperti [status], harus boleh didengarkan berkali-kali.
   final Stream<OutletPricing> pricing;
 
   /// Ada Shift/Order yang belum sampai server.
@@ -49,7 +53,7 @@ class LazyMenuRepository implements MenuRepository {
   Future<Menu> menuForThisOutlet() async => (await _inner).menuForThisOutlet();
 
   @override
-  Stream<Menu> watchMenu() => Stream.fromFuture(_inner).asyncExpand((r) => r.watchMenu());
+  Stream<Menu> watchMenu() => watchWhenReady(_inner, (r) => r.watchMenu());
 }
 
 /// Daftar staf yang sumbernya baru siap nanti.
@@ -59,7 +63,7 @@ class LazyCashierDirectory implements CashierDirectory {
   final Future<CashierDirectory> _inner;
 
   @override
-  Stream<List<Cashier>> watchCashiers() => Stream.fromFuture(_inner).asyncExpand((d) => d.watchCashiers());
+  Stream<List<Cashier>> watchCashiers() => watchWhenReady(_inner, (d) => d.watchCashiers());
 }
 
 /// Verifikasi PIN yang sumbernya baru siap nanti.
@@ -79,7 +83,7 @@ class LazySalesRepository implements SalesRepository {
   final Future<SalesRepository> _inner;
 
   @override
-  Stream<OpenShift?> watchOpenShift() => Stream.fromFuture(_inner).asyncExpand((r) => r.watchOpenShift());
+  Stream<OpenShift?> watchOpenShift() => watchWhenReady(_inner, (r) => r.watchOpenShift());
 
   @override
   Future<void> openShift({required String cashierId, required int openingCash}) async =>
@@ -99,7 +103,7 @@ class LazySalesRepository implements SalesRepository {
       (await _inner).closeShift(countedCash: countedCash, note: note);
 
   @override
-  Stream<List<SoldOrder>> watchOrders() => Stream.fromFuture(_inner).asyncExpand((r) => r.watchOrders());
+  Stream<List<SoldOrder>> watchOrders() => watchWhenReady(_inner, (r) => r.watchOrders());
 
   @override
   Future<void> voidOrder({required String orderId, required String reason, required String approvedBy}) async =>
@@ -107,10 +111,10 @@ class LazySalesRepository implements SalesRepository {
 
   @override
   Stream<List<DiningTable>> watchDiningTables() =>
-      Stream.fromFuture(_inner).asyncExpand((r) => r.watchDiningTables());
+      watchWhenReady(_inner, (r) => r.watchDiningTables());
 
   @override
-  Stream<List<OpenBill>> watchOpenBills() => Stream.fromFuture(_inner).asyncExpand((r) => r.watchOpenBills());
+  Stream<List<OpenBill>> watchOpenBills() => watchWhenReady(_inner, (r) => r.watchOpenBills());
 
   @override
   Future<String> saveOpenBill(OpenBillDraft draft) async => (await _inner).saveOpenBill(draft);

@@ -26,56 +26,81 @@ class PinLoginPage extends StatelessWidget {
       listenWhen: (previous, current) => current.status == PinLoginStatus.success,
       listener: (context, state) => onLoggedIn(context, state.selected!),
       child: Scaffold(
-        body: SafeArea(
-          child: BlocBuilder<PinLoginCubit, PinLoginState>(
-            builder: (context, state) {
-              if (state.status == PinLoginStatus.loading) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              // HP: daftar kasir di atas, PIN pad di bawah, bisa digulir.
-              if (isCompactWidth(context, breakpoint: 720)) {
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _CashierList(state: state, openShift: openShift, onOwnerArea: onOwnerArea, compact: true),
-                          const SizedBox(height: 16),
-                          _PinPad(state: state, compact: true),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 64, vertical: 40),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _CashierList(state: state, openShift: openShift, onOwnerArea: onOwnerArea)),
-                    const SizedBox(width: 48),
-                    SizedBox(width: 400, child: _PinPad(state: state)),
-                  ],
-                ),
-              );
-            },
+        // Didengarkan di atas pilihan tata letak: memutar HP mengganti tata letak, bukan langganannya.
+        body: StreamBuilder<OpenShift?>(
+          stream: openShift,
+          builder: (context, shift) => SafeArea(
+            child: BlocBuilder<PinLoginCubit, PinLoginState>(
+              builder: (context, state) {
+                if (state.status == PinLoginStatus.loading) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                return _layout(context, state, openShift == null ? null : shift);
+              },
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Di bawah tinggi ini (HP dimiringkan) PIN pad ukuran tablet tidak muat.
+  static const double _shortHeight = 560;
+
+  Widget _layout(BuildContext context, PinLoginState state, AsyncSnapshot<OpenShift?>? shift) {
+    // HP tegak: daftar kasir di atas, PIN pad di bawah, bisa digulir.
+    if (isCompactWidth(context, breakpoint: 720)) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _CashierList(state: state, shift: shift, onOwnerArea: onOwnerArea, compact: true),
+                const SizedBox(height: 16),
+                _PinPad(state: state, size: _PadSize.phone),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    // Berdampingan; tiap sisi bisa digulir sendiri bila isinya lebih tinggi dari layar.
+    final short = MediaQuery.sizeOf(context).height < _shortHeight;
+    return Padding(
+      padding: short
+          ? const EdgeInsets.symmetric(horizontal: 24, vertical: 4)
+          : const EdgeInsets.symmetric(horizontal: 64, vertical: 40),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: _CashierList(state: state, shift: shift, onOwnerArea: onOwnerArea, compact: short),
+            ),
+          ),
+          SizedBox(width: short ? 24 : 48),
+          SizedBox(
+            width: short ? 340 : 400,
+            child: SingleChildScrollView(
+              child: _PinPad(state: state, size: short ? _PadSize.short : _PadSize.tablet),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _CashierList extends StatelessWidget {
-  const _CashierList({required this.state, this.openShift, this.onOwnerArea, this.compact = false});
+  const _CashierList({required this.state, this.shift, this.onOwnerArea, this.compact = false});
 
   final void Function(BuildContext context)? onOwnerArea;
 
-  final Stream<OpenShift?>? openShift;
+  /// Shift terbuka di perangkat ini. null = mode demo (penanda tidak tampil).
+  final AsyncSnapshot<OpenShift?>? shift;
 
   final PinLoginState state;
   final bool compact;
@@ -92,6 +117,16 @@ class _CashierList extends StatelessWidget {
     return '${l.hour.toString().padLeft(2, '0')}.${l.minute.toString().padLeft(2, '0')}';
   }
 
+  Widget _shiftBanner(ThemeData theme, OpenShift? open) => Text(
+        open == null
+            ? 'Tidak ada shift terbuka di perangkat ini.'
+            : 'Shift terbuka: ${_nameOf(open.cashierId)}, sejak ${_clock(open.openedAt)}',
+        key: const Key('open-shift-banner'),
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: open == null ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.primary,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -101,25 +136,10 @@ class _CashierList extends StatelessWidget {
         Text('Siapa yang bertugas?', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 8),
         Text('Pilih nama Anda, lalu masukkan PIN 4 digit.', style: theme.textTheme.bodyLarge),
-        if (openShift != null)
+        if (shift case final snapshot? when snapshot.connectionState != ConnectionState.waiting)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: StreamBuilder<OpenShift?>(
-              stream: openShift,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) return const SizedBox.shrink();
-                final shift = snapshot.data;
-                return Text(
-                  shift == null
-                      ? 'Tidak ada shift terbuka di perangkat ini.'
-                      : 'Shift terbuka: ${_nameOf(shift.cashierId)}, sejak ${_clock(shift.openedAt)}',
-                  key: const Key('open-shift-banner'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: shift == null ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.primary,
-                  ),
-                );
-              },
-            ),
+            child: _shiftBanner(theme, snapshot.data),
           ),
         SizedBox(height: compact ? 16 : 24),
         if (state.cashiers.isEmpty && state.status != PinLoginStatus.loading)
@@ -213,11 +233,14 @@ class _CashierTile extends StatelessWidget {
   }
 }
 
+/// Ukuran PIN pad: tablet, HP tegak, dan HP dimiringkan (harus muat di tinggi sekitar 330 dp).
+enum _PadSize { tablet, phone, short }
+
 class _PinPad extends StatelessWidget {
-  const _PinPad({required this.state, this.compact = false});
+  const _PinPad({required this.state, required this.size});
 
   final PinLoginState state;
-  final bool compact;
+  final _PadSize size;
 
   String? _message(PinLoginCubit cubit) {
     return switch (state.status) {
@@ -234,53 +257,69 @@ class _PinPad extends StatelessWidget {
     final selected = state.selected;
     final message = _message(cubit);
 
+    final short = size == _PadSize.short;
+    final title = Text(
+      selected == null ? 'Pilih kasir dulu' : 'PIN ${selected.name}',
+      overflow: TextOverflow.ellipsis,
+      style: short ? theme.textTheme.titleMedium : theme.textTheme.titleLarge,
+    );
+    final dots = Semantics(
+      label: '${state.digits.length} dari ${cubit.pinLength} digit terisi',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < cubit.pinLength; i++)
+            Container(
+              key: Key(i < state.digits.length ? 'pin-dot-$i-on' : 'pin-dot-$i-off'),
+              margin: EdgeInsets.symmetric(horizontal: short ? 4 : 8),
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: i < state.digits.length ? theme.colorScheme.primary : null,
+                border: Border.all(color: theme.colorScheme.outline, width: 2),
+              ),
+            ),
+        ],
+      ),
+    );
+    final gap = short ? 8.0 : 12.0;
+
     return Card(
       child: Padding(
-        padding: EdgeInsets.all(compact ? 16 : 32),
+        padding: EdgeInsets.all(switch (size) { _PadSize.tablet => 32.0, _PadSize.phone => 16.0, _PadSize.short => 12.0 }),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              selected == null ? 'Pilih kasir dulu' : 'PIN ${selected.name}',
-              style: theme.textTheme.titleLarge,
-            ),
-            const SizedBox(height: 20),
-            Semantics(
-              label: '${state.digits.length} dari ${cubit.pinLength} digit terisi',
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < cubit.pinLength; i++)
-                    Container(
-                      key: Key(i < state.digits.length ? 'pin-dot-$i-on' : 'pin-dot-$i-off'),
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: i < state.digits.length ? theme.colorScheme.primary : null,
-                        border: Border.all(color: theme.colorScheme.outline, width: 2),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            if (short)
+              Row(children: [Expanded(child: title), const SizedBox(width: 8), dots])
+            else ...[
+              title,
+              const SizedBox(height: 20),
+              dots,
+            ],
             SizedBox(
-              height: 40,
+              height: short ? 28 : 40,
               child: Center(
-                child: Text(
-                  message ?? '',
-                  key: const Key('pin-message'),
-                  style: TextStyle(color: theme.colorScheme.error),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    message ?? '',
+                    key: const Key('pin-message'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
                 ),
               ),
             ),
-            GridView.count(
-              crossAxisCount: 3,
+            GridView(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: gap,
+                crossAxisSpacing: gap,
+                childAspectRatio: size == _PadSize.phone ? 1.9 : 1.7,
+                mainAxisExtent: short ? 48 : null,
+              ),
               shrinkWrap: true,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: compact ? 1.9 : 1.7,
               physics: const NeverScrollableScrollPhysics(),
               children: [
                 for (final digit in const ['1', '2', '3', '4', '5', '6', '7', '8', '9'])
