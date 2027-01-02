@@ -48,7 +48,11 @@ Future<void> _loadFonts() async {
 void main() {
   setUpAll(_loadFonts);
 
-  for (final (name, size) in [('hp', const Size(360, 780)), ('tablet', const Size(1280, 800))]) {
+  for (final (name, size) in [
+    ('hp', const Size(360, 780)),
+    ('hp-miring', const Size(812, 360)),
+    ('tablet', const Size(1280, 800)),
+  ]) {
     testWidgets('layar kasir $name', (tester) async {
       tester.view.physicalSize = size * 2;
       tester.view.devicePixelRatio = 2;
@@ -107,7 +111,7 @@ void main() {
       await tapKey('open-shift');
 
       Future<void> openPayment() async {
-        if (name == 'hp') await tapKey('cart-bar');
+        if (name.startsWith('hp')) await tapKey('cart-bar');
         await tapKey('pay-button');
       }
 
