@@ -19,8 +19,20 @@ void main() {
   test('transaksi yang belum terkirim disebutkan', () {
     expect(
       syncLabel(SyncSnapshot(connected: false, lastSyncedAt: now.subtract(const Duration(minutes: 5)), hasPendingUploads: true), now),
-      'Offline · terakhir sinkron 5 menit lalu · ada transaksi belum terkirim',
+      'Offline · ada transaksi belum terkirim',
     );
+    expect(syncLabel(SyncSnapshot(connected: true, lastSyncedAt: now, hasPendingUploads: true), now),
+        'Mengirim · ada transaksi belum terkirim');
+  });
+
+  test('baru terputus: menyambung, bukan offline; transaksi tertunda tetap disebut', () {
+    final offline = SyncSnapshot(connected: false, lastSyncedAt: now);
+    expect(syncLabel(offline, now, reconnecting: true), 'Menyambung…');
+    expect(
+      syncLabel(SyncSnapshot(connected: false, lastSyncedAt: now, hasPendingUploads: true), now, reconnecting: true),
+      'Menyambung… · ada transaksi belum terkirim',
+    );
+    expect(syncLabel(SyncSnapshot(connected: true, lastSyncedAt: now), now, reconnecting: true), 'Tersinkron baru saja');
   });
 
   test('offline: tampil jam terakhir sinkron hari ini, atau hari lalu', () {
