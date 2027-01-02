@@ -54,6 +54,16 @@ void main() {
     return receipt;
   }
 
+  test('status sinkron dan pengaturan Cabang didengarkan lagi saat kasir berikutnya masuk', () async {
+    await db.execute('INSERT INTO outlets (id, tax_bps, prices_include_tax) VALUES (?, ?, ?)', ['o-1', 1100, 0]);
+    // Satu sesi dipakai selama aplikasi berjalan, termasuk setelah Kunci layar.
+    final session = PowerSyncSync.forTest(db, _device).session;
+    for (var login = 1; login <= 2; login++) {
+      expect((await session.status.first).connected, isFalse, reason: 'login ke-$login');
+      expect((await session.pricing.first).taxBps, 1100, reason: 'login ke-$login');
+    }
+  });
+
   test('kas shift tetap benar setelah pembayaran terkirim dan hilang dari perangkat (temuan UAT 24 Des)', () async {
     await sales.openShift(cashierId: 'u-1', openingCash: 200000);
     final first = await sell(30000);

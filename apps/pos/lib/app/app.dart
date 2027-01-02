@@ -28,6 +28,7 @@ import '../features/staff_pin/staff_repository.dart';
 import '../features/table_admin/table_admin_cubit.dart';
 import '../features/table_admin/table_admin_page.dart';
 import '../features/table_admin/table_admin_repository.dart';
+import '../sync/relistenable.dart';
 import '../sync/sync_session.dart';
 import '../sync/sync_state.dart';
 import '../features/device/device_registration.dart';
@@ -459,8 +460,8 @@ class PosApp extends StatelessWidget {
           cashiers: session == null ? null : LazyCashierDirectory(session.then((x) => x.cashiers)),
           pins: session == null ? null : LazyPinVerifier(session.then((x) => x.pins)),
           sales: session == null ? null : LazySalesRepository(session.then((x) => x.sales)),
-          pricingUpdates: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.pricing),
-          syncStatus: session == null ? null : () => Stream.fromFuture(session).asyncExpand((x) => x.status),
+          pricingUpdates: session == null ? null : () => watchWhenReady(session, (x) => x.pricing),
+          syncStatus: session == null ? null : () => watchWhenReady(session, (x) => x.status),
           onOwnerArea: onOwnerArea,
         ),
       DeviceMode.kds => KdsPlaceholderPage(
